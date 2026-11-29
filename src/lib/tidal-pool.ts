@@ -561,15 +561,22 @@ export async function probeAccountOAuthToken(
 
     const lowerDetail = result.detail.toLowerCase();
     const lowerError = (result.errorCode ?? "").toLowerCase();
+    const isClientError =
+      lowerError === "invalid_client" ||
+      lowerError === "unauthorized_client" ||
+      lowerDetail.includes("invalid_client") ||
+      lowerDetail.includes("client with token") ||
+      lowerDetail.includes("client id");
     const isExpired =
-      result.httpStatus === 401 ||
-      (result.httpStatus === 400 &&
-        (lowerError === "invalid_grant" ||
-          lowerError === "expired_token" ||
-          lowerDetail.includes("invalid_grant") ||
-          lowerDetail.includes("expired") ||
-          lowerDetail.includes("revoked") ||
-          !result.errorCode));
+      !isClientError &&
+      (result.httpStatus === 401 ||
+        (result.httpStatus === 400 &&
+          (lowerError === "invalid_grant" ||
+            lowerError === "expired_token" ||
+            lowerDetail.includes("invalid_grant") ||
+            lowerDetail.includes("expired") ||
+            lowerDetail.includes("revoked") ||
+            !result.errorCode)));
 
     if (isExpired) {
       await invalidateAccountToken(account);

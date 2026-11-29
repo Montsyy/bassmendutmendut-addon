@@ -40,18 +40,104 @@ function readVercelConfig(): {
 }
 
 /**
- * Merges a new account into the existing pool loaded from TIDAL_ACCOUNTS,
- * deduplicating by clientId:refreshToken fingerprint.
+ * Fetches the latest TIDAL_ACCOUNTS directly from Vercel's env API (decrypted)
+ * so that concurrent or recent updates aren't overwritten by stale process.env.
+ * Falls back to loadTidalAccounts() when Vercel credentials are unavailable or fail.
+ */
+export async function fetchLatestAccountsFromVercel(
+  signal?: AbortSignal
+): Promise<TidalAccountConfig[]> {
+  const config = readVercelConfig();
+  if (!config) {
+    return loadTidalAccounts();
+  }
+
+  const { vercelToken, projectId, teamQuery } = config;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), VERCEL_TIMEOUT_MS);
+  const mergedSignal = signal
+    ? AbortSignal.any([signal, controller.signal])
+    : controller.signal;
+
+  try {
+    const queryPrefix = teamQuery ? `?decrypt=true${teamQuery}` : "?decrypt=true";
+    const url = `${VERCEL_API_BASE}/v9/projects/${encodeURIComponent(
+      projectId
+    )}/env${queryPrefix}`;
+
+    const res = await fetch(url, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${vercelToken}`,
+      },
+      signal: mergedSignal,
+      cache: "no-store",
+    });
+
+    if (!res.ok) {
+      return loadTidalAccounts();
+    }
+
+    const data = (await res.json()) as {
+      envs?: Array<{
+        key?: string;
+        value?: string;
+        target?: string[];
+      }>;
+    };
+
+    const envs = Array.isArray(data.envs) ? data.envs : [];
+    const matching = envs.filter(
+      (item) => item.key === "TIDAL_ACCOUNTS" && typeof item.value === "string"
+    );
+    if (matching.length === 0) {
+      return loadTidalAccounts();
+    }
+
+    const prodEnv =
+      matching.find(
+        (item) =>
+          Array.isArray(item.target) && item.target.includes("production")
+      ) ?? matching[0];
+
+    const parsed: unknown = JSON.parse(prodEnv.value ?? "[]");
+    if (!Array.isArray(parsed)) {
+      return loadTidalAccounts();
+    }
+
+    const accounts: TidalAccountConfig[] = [];
+    const seen = new Set<string>();
+    parsed.forEach((item, idx) => {
+      const coerced = coerceTidalAccount(item, `account-${idx + 1}`);
+      if (!coerced) return;
+      const fp = `${coerced.clientId}:${coerced.refreshToken}`;
+      if (seen.has(fp)) return;
+      seen.add(fp);
+      accounts.push(coerced);
+    });
+    return accounts;
+  } catch {
+    return loadTidalAccounts();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Merges a new account into the existing pool, replacing any existing entry
+ * with the same account id or clientId:refreshToken fingerprint.
  */
 export function mergeAccountIntoPool(
-  newAccount: TidalAccountConfig
+  newAccount: TidalAccountConfig,
+  existingAccounts?: TidalAccountConfig[]
 ): TidalAccountConfig[] {
-  const existing = loadTidalAccounts();
+  const existing = existingAccounts ?? loadTidalAccounts();
   const fp = `${newAccount.clientId}:${newAccount.refreshToken}`;
   const seen = new Set<string>();
   const merged: TidalAccountConfig[] = [];
 
   for (const acc of existing) {
+    if (acc.id === newAccount.id) continue;
     const accFp = `${acc.clientId}:${acc.refreshToken}`;
     if (accFp === fp) continue;
     if (seen.has(accFp)) continue;
@@ -62,6 +148,21 @@ export function mergeAccountIntoPool(
   seen.add(fp);
   merged.push(newAccount);
   return merged;
+}
+
+/**
+ * Removes accounts matching any id in removeIds from the pool.
+ */
+export function removeAccountsFromPool(
+  removeIds: string[],
+  existingAccounts?: TidalAccountConfig[]
+): TidalAccountConfig[] {
+  const existing = existingAccounts ?? loadTidalAccounts();
+  const removeSet = new Set(
+    removeIds.map((id) => id.trim()).filter((id) => id.length > 0)
+  );
+  if (removeSet.size === 0) return existing;
+  return existing.filter((acc) => !removeSet.has(acc.id));
 }
 
 /**
@@ -215,7 +316,11 @@ export function validateAccounts(
 
   raw.forEach((item, idx) => {
     const coerced = coerceTidalAccount(item, `account-${idx + 1}`);
-    if (!coerced) {
+    if (
+      !coerced ||
+      coerced.clientSecret === "[REDACTED]" ||
+      coerced.refreshToken === "[REDACTED]"
+    ) {
       invalidIndices.push(idx);
     } else {
       accounts.push(coerced);

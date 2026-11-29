@@ -3,11 +3,11 @@ import { errorResponse, jsonResponse, optionsResponse } from "@/lib/http";
 import {
   coerceTidalAccount,
   invalidateAccountToken,
-  loadTidalAccounts,
   parseRetryAfter,
   probeAccountOAuthToken,
   type TidalAccountConfig,
 } from "@/lib/tidal-pool";
+import { fetchLatestAccountsFromVercel } from "@/lib/vercel-sync";
 
 export const runtime = "nodejs";
 
@@ -262,7 +262,7 @@ export async function POST(req: Request) {
       .map((item, idx) => coerceTidalAccount(item, `account-${idx + 1}`))
       .filter((acc): acc is TidalAccountConfig => acc !== null);
   } else {
-    accounts = loadTidalAccounts();
+    accounts = await fetchLatestAccountsFromVercel();
   }
 
   if (accounts.length === 0) {

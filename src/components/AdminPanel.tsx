@@ -18,8 +18,6 @@ import {
 } from "./icons";
 
 const SESSION_STORAGE_KEY = "mendut_admin_password";
-const LOCAL_STORAGE_CLIENT_ID = "mendut_tidal_client_id";
-const LOCAL_STORAGE_CLIENT_SECRET = "mendut_tidal_client_secret";
 
 type AccountHealthStatus =
   | "healthy"
@@ -75,9 +73,9 @@ interface DevicePollResponse {
   slowDown?: boolean;
   account?: {
     id: string;
-    clientId: string;
-    clientSecret: string;
-    refreshToken: string;
+    clientId?: string;
+    clientSecret?: string;
+    refreshToken?: string;
     countryCode: string;
   };
   accountSummary?: {
@@ -233,13 +231,11 @@ export function AdminPanel() {
   );
 
   const [sessionAccounts, setSessionAccounts] = useState<SessionAccount[]>([]);
+  const [removedServerIds, setRemovedServerIds] = useState<string[]>([]);
 
   // Tidal Auto-Flow state
   const [cardOpen, setCardOpen] = useState<boolean>(true);
   const [addMode, setAddMode] = useState<"auto" | "manual">("auto");
-  const [deviceClientId, setDeviceClientId] = useState<string>("");
-  const [deviceClientSecret, setDeviceClientSecret] = useState<string>("");
-  const [deviceCountryCode, setDeviceCountryCode] = useState<string>("US");
   const [autoSaveEnabled, setAutoSaveEnabled] = useState<boolean>(true);
 
   // Flow execution state
@@ -306,27 +302,6 @@ export function AdminPanel() {
     fallbackJson?: string;
     deploymentUrl?: string;
   } | null>(null);
-
-  // Load stored credentials on mount
-  useEffect(() => {
-    let cancelled = false;
-    void Promise.resolve().then(() => {
-      if (cancelled) return;
-      try {
-        const storedClientId = localStorage.getItem(LOCAL_STORAGE_CLIENT_ID);
-        const storedClientSecret = localStorage.getItem(
-          LOCAL_STORAGE_CLIENT_SECRET
-        );
-        if (storedClientId) setDeviceClientId(storedClientId);
-        if (storedClientSecret) setDeviceClientSecret(storedClientSecret);
-      } catch {
-        // ignore localStorage errors
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   const stopAllPolling = useCallback(() => {
     if (pollTimerRef.current) {
@@ -486,25 +461,103 @@ export function AdminPanel() {
     setHealthSummary(null);
     setHealthResults([]);
     setSessionAccounts([]);
+    setRemovedServerIds([]);
     setSyncResult(null);
     setAuthError(null);
   };
 
-  const hasExpiredAccounts = useMemo(
-    () => healthResults.some((item) => item.status === "expired"),
+  const syncPoolToVercel = useCallback(
+    async (
+      accountsToMerge: SessionAccount[],
+      removeIds: string[]
+    ): Promise<boolean> => {
+      setSyncLoading(true);
+      setSyncResult(null);
+      setFallbackCopied(false);
+
+      try {
+        const payload = {
+          accounts: accountsToMerge.map((acc) => ({
+            id: acc.id,
+            clientId: acc.clientId,
+            clientSecret: acc.clientSecret,
+            refreshToken: acc.refreshToken,
+            countryCode: acc.countryCode,
+          })),
+          removeIds,
+          merge: true,
+        };
+
+        const res = await fetch("/api/admin/vercel-sync", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-admin-password": adminPassword,
+          },
+          cache: "no-store",
+          body: JSON.stringify(payload),
+        });
+
+        const data = (await res.json().catch(() => ({}))) as VercelSyncResponse;
+
+        if (!res.ok) {
+          const fallbackJson = data.tidalAccountsJson;
+          setSyncResult({
+            ok: false,
+            message:
+              data.message ||
+              data.instructions ||
+              data.error ||
+              `Sinkronisasi Vercel gagal (${res.status})`,
+            fallbackJson,
+          });
+          return false;
+        }
+
+        setRemovedServerIds([]);
+        setSyncResult({
+          ok: true,
+          message:
+            data.message ||
+            "TIDAL_ACCOUNTS berhasil disinkronkan dan redeploy Vercel telah dipicu. Perubahan aktif setelah build selesai (~1-2 menit).",
+          deploymentUrl: data.deploymentUrl,
+          fallbackJson: data.tidalAccountsJson,
+        });
+        return true;
+      } catch (err) {
+        setSyncResult({
+          ok: false,
+          message:
+            err instanceof Error
+              ? err.message
+              : "Tidak dapat menghubungi endpoint vercel-sync.",
+        });
+        return false;
+      } finally {
+        setSyncLoading(false);
+      }
+    },
+    [adminPassword]
+  );
+
+  const hasUnhealthyAccounts = useMemo(
+    () =>
+      healthResults.some(
+        (item) => item.status === "expired" || item.status === "error"
+      ),
     [healthResults]
   );
 
-  const handleCleanExpired = () => {
-    const expiredLabels = new Set(
-      healthResults
-        .filter((item) => item.status === "expired")
-        .map((item) => item.label)
-    );
+  const handleCleanUnhealthy = async () => {
+    const unhealthyLabels = healthResults
+      .filter((item) => item.status === "expired" || item.status === "error")
+      .map((item) => item.label);
+    if (unhealthyLabels.length === 0) return;
+
+    const unhealthySet = new Set(unhealthyLabels);
     const filteredResults = healthResults.filter(
-      (item) => item.status !== "expired"
+      (item) => !unhealthySet.has(item.label)
     );
-    const removedCount = healthResults.length - filteredResults.length;
 
     setHealthResults(filteredResults);
     if (healthSummary) {
@@ -513,15 +566,57 @@ export function AdminPanel() {
       );
     }
 
-    if (sessionAccounts.length > 0 && expiredLabels.size > 0) {
-      setSessionAccounts((prev) =>
-        prev.filter((acc) => !expiredLabels.has(acc.id))
+    const nextSessionAccounts = sessionAccounts.filter(
+      (acc) => !unhealthySet.has(acc.id)
+    );
+    if (sessionAccounts.length > 0) {
+      setSessionAccounts(nextSessionAccounts);
+    }
+
+    const nextRemoved = Array.from(
+      new Set([...removedServerIds, ...unhealthyLabels])
+    );
+    setRemovedServerIds(nextRemoved);
+
+    const synced = await syncPoolToVercel(nextSessionAccounts, nextRemoved);
+    if (synced) {
+      setExpiredCleanedNotice(
+        `${unhealthyLabels.length} akun bermasalah dihapus dari TIDAL_ACCOUNTS Vercel & redeploy dipicu.`
+      );
+    } else {
+      setExpiredCleanedNotice(
+        `${unhealthyLabels.length} akun bermasalah dihapus dari daftar lokal. Periksa status sinkronisasi Vercel di bawah.`
+      );
+    }
+  };
+
+  const handleDeleteServerAccount = async (label: string) => {
+    const filteredResults = healthResults.filter(
+      (item) => item.label !== label
+    );
+    setHealthResults(filteredResults);
+    if (healthSummary) {
+      setHealthSummary(
+        recalculateSummary(filteredResults, healthSummary.checkedAt)
       );
     }
 
-    setExpiredCleanedNotice(
-      `${removedCount} akun expired dihapus dari daftar sesi aktif. Klik "Simpan & Redeploy ke Vercel" untuk menerapkan perubahan.`
+    const nextSessionAccounts = sessionAccounts.filter(
+      (acc) => acc.id !== label
     );
+    if (sessionAccounts.length > 0) {
+      setSessionAccounts(nextSessionAccounts);
+    }
+
+    const nextRemoved = Array.from(new Set([...removedServerIds, label]));
+    setRemovedServerIds(nextRemoved);
+
+    const synced = await syncPoolToVercel(nextSessionAccounts, nextRemoved);
+    if (synced) {
+      setExpiredCleanedNotice(
+        `Akun ${label} dihapus dari TIDAL_ACCOUNTS Vercel & redeploy dipicu.`
+      );
+    }
   };
 
   const handleRemoveSessionAccount = (id: string) => {
@@ -532,13 +627,7 @@ export function AdminPanel() {
    * Auto-Flow Polling Function
    */
   const pollDeviceToken = useCallback(
-    async (
-      clientId: string,
-      clientSecret: string,
-      deviceCode: string,
-      country: string,
-      autoSave: boolean
-    ) => {
+    async (deviceCode: string, autoSave: boolean) => {
       try {
         const res = await fetch("/api/admin/tidal-auth/device", {
           method: "POST",
@@ -549,10 +638,7 @@ export function AdminPanel() {
           cache: "no-store",
           body: JSON.stringify({
             action: "poll",
-            clientId,
-            clientSecret,
             deviceCode,
-            countryCode: country,
             autoSave,
           }),
         });
@@ -581,7 +667,7 @@ export function AdminPanel() {
           return;
         }
 
-        if (data.status === "authorized" && data.account) {
+        if (data.status === "authorized" && (data.account || data.accountSummary)) {
           stopAllPolling();
           setPopupClosedEarly(false);
 
@@ -594,27 +680,35 @@ export function AdminPanel() {
             }
           }
 
-          const authorizedAccount: SessionAccount = {
-            id: data.account.id,
-            clientId: data.account.clientId,
-            clientSecret: data.account.clientSecret,
-            refreshToken: data.account.refreshToken,
-            countryCode: data.account.countryCode,
-            source: "device",
-          };
+          if (
+            data.account &&
+            data.account.refreshToken &&
+            data.account.refreshToken !== "[REDACTED]" &&
+            data.account.clientSecret &&
+            data.account.clientSecret !== "[REDACTED]"
+          ) {
+            const authorizedAccount: SessionAccount = {
+              id: data.account.id,
+              clientId: data.account.clientId ?? "",
+              clientSecret: data.account.clientSecret,
+              refreshToken: data.account.refreshToken,
+              countryCode: data.account.countryCode,
+              source: "device",
+            };
 
-          // Append to local session state
-          setSessionAccounts((prev) => {
-            const exists = prev.some((acc) => acc.id === authorizedAccount.id);
-            return exists ? prev : [...prev, authorizedAccount];
-          });
+            // Append to local session state
+            setSessionAccounts((prev) => {
+              const exists = prev.some((acc) => acc.id === authorizedAccount.id);
+              return exists ? prev : [...prev, authorizedAccount];
+            });
+          }
 
           setFlowSuccessData({
             accountSummary: data.accountSummary || {
-              id: authorizedAccount.id,
+              id: data.account?.id ?? "tidal-account",
               userId: null,
               username: null,
-              countryCode: authorizedAccount.countryCode,
+              countryCode: data.account?.countryCode ?? "US",
             },
             savedToVercel: data.savedToVercel === true,
             redeployTriggered: data.redeployTriggered === true,
@@ -626,8 +720,11 @@ export function AdminPanel() {
           updateFlowState("success");
           setFlowMessage("Otorisasi Tidal berhasil!");
 
-          // Automatically refresh the health check table
-          void runHealthCheck(adminPassword);
+          // Only refresh health check immediately if not waiting on a Vercel redeploy;
+          // otherwise the running container still serves the pre-redeploy env vars.
+          if (!data.redeployTriggered) {
+            void runHealthCheck(adminPassword);
+          }
         }
       } catch (err) {
         stopAllPolling();
@@ -647,29 +744,6 @@ export function AdminPanel() {
    * ANTI-POPUP-BLOCKER: Opens popup synchronously BEFORE awaiting any API request.
    */
   const handleStartTidalLogin = async () => {
-    const clientId = deviceClientId.trim();
-    const clientSecret = deviceClientSecret.trim();
-    const country = (deviceCountryCode.trim() || "US").toUpperCase();
-
-    if (!clientId) {
-      setFlowError("Client ID Tidal wajib diisi.");
-      updateFlowState("error");
-      return;
-    }
-    if (!clientSecret) {
-      setFlowError("Client Secret Tidal wajib diisi untuk polling token.");
-      updateFlowState("error");
-      return;
-    }
-
-    // Persist credentials for convenience
-    try {
-      localStorage.setItem(LOCAL_STORAGE_CLIENT_ID, clientId);
-      localStorage.setItem(LOCAL_STORAGE_CLIENT_SECRET, clientSecret);
-    } catch {
-      // ignore
-    }
-
     stopAllPolling();
     setFlowError(null);
     setFlowSuccessData(null);
@@ -747,7 +821,6 @@ export function AdminPanel() {
         cache: "no-store",
         body: JSON.stringify({
           action: "start",
-          clientId,
         }),
       });
 
@@ -788,13 +861,7 @@ export function AdminPanel() {
       // 4. Start polling for token completion
       const intervalMs = Math.max(3000, (data.interval || 2) * 1000);
       pollTimerRef.current = setInterval(() => {
-        void pollDeviceToken(
-          clientId,
-          clientSecret,
-          data.deviceCode!,
-          country,
-          autoSaveEnabled
-        );
+        void pollDeviceToken(data.deviceCode!, autoSaveEnabled);
       }, intervalMs);
 
       // 5. Monitor if popup is closed prematurely by user
@@ -893,73 +960,9 @@ export function AdminPanel() {
   };
 
   const handleVercelSync = async () => {
-    setSyncLoading(true);
-    setSyncResult(null);
-    setFallbackCopied(false);
-
-    try {
-      const payload = {
-        accounts: sessionAccounts.map((acc) => ({
-          id: acc.id,
-          clientId: acc.clientId,
-          clientSecret: acc.clientSecret,
-          refreshToken: acc.refreshToken,
-          countryCode: acc.countryCode,
-        })),
-      };
-
-      const res = await fetch("/api/admin/vercel-sync", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-admin-password": adminPassword,
-        },
-        cache: "no-store",
-        body: JSON.stringify(payload),
-      });
-
-      const data = (await res.json().catch(() => ({}))) as VercelSyncResponse;
-
-      if (!res.ok) {
-        const fallbackJson =
-          data.tidalAccountsJson ||
-          (sessionAccounts.length > 0
-            ? JSON.stringify(payload.accounts, null, 2)
-            : undefined);
-
-        setSyncResult({
-          ok: false,
-          message:
-            data.message ||
-            data.instructions ||
-            data.error ||
-            `Sinkronisasi Vercel gagal (${res.status})`,
-          fallbackJson,
-        });
-        return;
-      }
-
-      setSyncResult({
-        ok: true,
-        message:
-          data.message ||
-          "TIDAL_ACCOUNTS berhasil disinkronkan dan redeploy Vercel telah dipicu.",
-        deploymentUrl: data.deploymentUrl,
-        fallbackJson: data.tidalAccountsJson,
-      });
-
-      // Refresh health check
+    const ok = await syncPoolToVercel(sessionAccounts, removedServerIds);
+    if (ok) {
       void runHealthCheck(adminPassword);
-    } catch (err) {
-      setSyncResult({
-        ok: false,
-        message:
-          err instanceof Error
-            ? err.message
-            : "Tidak dapat menghubungi endpoint vercel-sync.",
-      });
-    } finally {
-      setSyncLoading(false);
     }
   };
 
@@ -1077,14 +1080,17 @@ export function AdminPanel() {
               </span>
             </button>
 
-            {hasExpiredAccounts && (
+            {hasUnhealthyAccounts && (
               <button
                 type="button"
-                onClick={handleCleanExpired}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[var(--status-err-border)] bg-[var(--status-err-bg)] px-3.5 py-2 text-xs font-medium text-[var(--status-err-text)] transition-colors hover:opacity-90"
+                onClick={() => {
+                  void handleCleanUnhealthy();
+                }}
+                disabled={syncLoading}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[var(--status-err-border)] bg-[var(--status-err-bg)] px-3.5 py-2 text-xs font-medium text-[var(--status-err-text)] transition-colors hover:opacity-90 disabled:opacity-60"
               >
                 <IconTrash className="h-3.5 w-3.5" />
-                <span>Bersihkan Akun Expired</span>
+                <span>Bersihkan Akun Bermasalah</span>
               </button>
             )}
 
@@ -1178,6 +1184,18 @@ export function AdminPanel() {
                       <span>HTTP {item.httpStatus}</span>
                     )}
                     <span>{item.latencyMs} ms</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void handleDeleteServerAccount(item.label);
+                      }}
+                      disabled={syncLoading}
+                      aria-label={`Hapus akun ${item.label}`}
+                      title={`Hapus akun ${item.label} dari Vercel`}
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] transition-colors hover:border-[var(--status-err-border)] hover:text-[var(--status-err-text)] disabled:opacity-50"
+                    >
+                      <IconTrash className="h-3.5 w-3.5" />
+                    </button>
                   </div>
                 </div>
               );
@@ -1370,59 +1388,9 @@ export function AdminPanel() {
 
             {addMode === "auto" ? (
               <div className="space-y-4">
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <div>
-                    <label
-                      htmlFor="auto-client-id"
-                      className="block text-xs font-medium text-[var(--text-secondary)]"
-                    >
-                      Client ID Tidal
-                    </label>
-                    <input
-                      id="auto-client-id"
-                      type="text"
-                      value={deviceClientId}
-                      onChange={(e) => setDeviceClientId(e.target.value)}
-                      placeholder="Tidal Client ID"
-                      className="mt-1 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 font-mono text-xs text-[var(--text-primary)] focus:border-[var(--accent-solid)] focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="auto-client-secret"
-                      className="block text-xs font-medium text-[var(--text-secondary)]"
-                    >
-                      Client Secret Tidal
-                    </label>
-                    <input
-                      id="auto-client-secret"
-                      type="password"
-                      value={deviceClientSecret}
-                      onChange={(e) => setDeviceClientSecret(e.target.value)}
-                      placeholder="Untuk polling token"
-                      className="mt-1 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 font-mono text-xs text-[var(--text-primary)] focus:border-[var(--accent-solid)] focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="auto-country"
-                      className="block text-xs font-medium text-[var(--text-secondary)]"
-                    >
-                      Negara (Country Code)
-                    </label>
-                    <input
-                      id="auto-country"
-                      type="text"
-                      maxLength={2}
-                      value={deviceCountryCode}
-                      onChange={(e) =>
-                        setDeviceCountryCode(e.target.value.toUpperCase())
-                      }
-                      placeholder="US"
-                      className="mt-1 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 font-mono text-xs uppercase text-[var(--text-primary)] focus:border-[var(--accent-solid)] focus:outline-none"
-                    />
-                  </div>
-                </div>
+                <p className="text-xs text-[var(--text-secondary)]">
+                  Klik tombol di bawah untuk langsung masuk ke akun Tidal melalui halaman resmi login.tidal.com. Negara dan token akun dideteksi otomatis.
+                </p>
 
                 {/* Auto-Save & Redeploy Toggle */}
                 <div className="flex items-center gap-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3.5 py-2.5">

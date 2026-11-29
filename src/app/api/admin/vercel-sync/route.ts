@@ -1,7 +1,11 @@
 import { ADMIN_CORS_HEADERS, requireAdminAuth } from "@/lib/admin-auth";
 import { errorResponse, jsonResponse, optionsResponse } from "@/lib/http";
+import type { TidalAccountConfig } from "@/lib/tidal-pool";
 import {
+  fetchLatestAccountsFromVercel,
   getMissingVercelConfig,
+  mergeAccountIntoPool,
+  removeAccountsFromPool,
   sanitizeAccountForPreview,
   syncAccountsToVercel,
   validateAccounts,
@@ -17,7 +21,7 @@ export async function POST(req: Request) {
   const authError = requireAdminAuth(req);
   if (authError) return authError;
 
-  let body: { accounts?: unknown };
+  let body: { accounts?: unknown; removeIds?: unknown; merge?: unknown };
   try {
     const parsed: unknown = await req.json();
     if (!parsed || typeof parsed !== "object") {
@@ -28,7 +32,7 @@ export async function POST(req: Request) {
         ADMIN_CORS_HEADERS
       );
     }
-    body = parsed as { accounts?: unknown };
+    body = parsed as { accounts?: unknown; removeIds?: unknown; merge?: unknown };
   } catch {
     return errorResponse(
       400,
@@ -38,18 +42,26 @@ export async function POST(req: Request) {
     );
   }
 
-  if (!Array.isArray(body.accounts)) {
+  const rawAccounts = Array.isArray(body.accounts) ? body.accounts : [];
+  const removeIds = Array.isArray(body.removeIds)
+    ? body.removeIds
+        .filter((id): id is string => typeof id === "string")
+        .map((id) => id.trim())
+        .filter((id) => id.length > 0)
+    : [];
+  const shouldMerge = body.merge === true || removeIds.length > 0;
+
+  if (!Array.isArray(body.accounts) && removeIds.length === 0) {
     return errorResponse(
       400,
       "invalid_request",
-      "accounts must be an array of TidalAccountConfig objects",
+      "accounts array or removeIds array is required",
       ADMIN_CORS_HEADERS
     );
   }
 
-  const { accounts: validatedAccounts, invalidIndices } = validateAccounts(
-    body.accounts
-  );
+  const { accounts: validatedAccounts, invalidIndices } =
+    validateAccounts(rawAccounts);
 
   if (invalidIndices.length > 0) {
     return errorResponse(
@@ -58,6 +70,20 @@ export async function POST(req: Request) {
       `Invalid account configuration at index(es): ${invalidIndices.join(", ")}`,
       ADMIN_CORS_HEADERS
     );
+  }
+
+  let targetAccounts: TidalAccountConfig[];
+  if (shouldMerge) {
+    let pool = await fetchLatestAccountsFromVercel();
+    if (removeIds.length > 0) {
+      pool = removeAccountsFromPool(removeIds, pool);
+    }
+    for (const acc of validatedAccounts) {
+      pool = mergeAccountIntoPool(acc, pool);
+    }
+    targetAccounts = pool;
+  } else {
+    targetAccounts = validatedAccounts;
   }
 
   const missing = getMissingVercelConfig();
@@ -69,10 +95,11 @@ export async function POST(req: Request) {
         message: `Automatic Vercel sync is unavailable because ${missing.join(
           " and "
         )} ${missing.length > 1 ? "are" : "is"} not configured on the server.`,
+        tidalAccountsJson: JSON.stringify(targetAccounts),
         instructions: {
           envKey: "TIDAL_ACCOUNTS",
           targets: ["production", "preview"],
-          sanitizedPreview: validatedAccounts.map(sanitizeAccountForPreview),
+          sanitizedPreview: targetAccounts.map(sanitizeAccountForPreview),
           steps: [
             "Open your Vercel project -> Settings -> Environment Variables.",
             "Set TIDAL_ACCOUNTS to the JSON array of your Tidal accounts for Production and Preview.",
@@ -89,7 +116,7 @@ export async function POST(req: Request) {
   }
 
   try {
-    const result = await syncAccountsToVercel(validatedAccounts);
+    const result = await syncAccountsToVercel(targetAccounts);
 
     if (!result) {
       return errorResponse(
