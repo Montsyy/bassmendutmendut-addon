@@ -1,0 +1,313 @@
+export interface DashPlaybackController {
+  cleanup: () => void;
+}
+
+interface ParsedMpd {
+  mimeCodec: string;
+  initUrl: string;
+  segmentUrls: string[];
+  durationSeconds: number | null;
+}
+
+function parseIsoDuration(iso: string | null): number | null {
+  if (!iso) return null;
+  const match =
+    /^PT(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?$/i.exec(
+      iso.trim()
+    );
+  if (!match) return null;
+  const hours = match[1] ? Number.parseFloat(match[1]) : 0;
+  const mins = match[2] ? Number.parseFloat(match[2]) : 0;
+  const secs = match[3] ? Number.parseFloat(match[3]) : 0;
+  const total = hours * 3600 + mins * 60 + secs;
+  return Number.isFinite(total) && total > 0 ? total : null;
+}
+
+function resolveTemplateUrl(
+  template: string,
+  baseUrl: string | null,
+  vars: { repId: string; number: number; time: number }
+): string {
+  const replaced = template
+    .replace(/\$RepresentationID\$/g, vars.repId)
+    .replace(/\$Number(?:%0(\d+)d)?\$/g, (_m, width) => {
+      const str = String(vars.number);
+      return width ? str.padStart(Number.parseInt(width, 10), "0") : str;
+    })
+    .replace(/\$Time\$/g, String(vars.time));
+
+  if (replaced.startsWith("http://") || replaced.startsWith("https://")) {
+    return replaced;
+  }
+  if (baseUrl) {
+    return new URL(replaced, baseUrl).toString();
+  }
+  return replaced;
+}
+
+export function parseDashMpd(xmlText: string): ParsedMpd | null {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(xmlText, "application/xml");
+  if (doc.querySelector("parsererror")) {
+    return null;
+  }
+
+  const mpdEl = doc.querySelector("MPD");
+  const durationSeconds = parseIsoDuration(
+    mpdEl?.getAttribute("mediaPresentationDuration") ?? null
+  );
+
+  const adaptationSet = doc.querySelector("AdaptationSet");
+  const representation =
+    adaptationSet?.querySelector("Representation") ??
+    doc.querySelector("Representation");
+
+  if (!representation) return null;
+
+  const repId = representation.getAttribute("id") || "0";
+  const mimeType =
+    representation.getAttribute("mimeType") ||
+    adaptationSet?.getAttribute("mimeType") ||
+    "audio/mp4";
+  const codecs =
+    representation.getAttribute("codecs") ||
+    adaptationSet?.getAttribute("codecs") ||
+    "flac";
+  const mimeCodec = `${mimeType}; codecs="${codecs}"`;
+
+  const baseEl =
+    representation.querySelector("BaseURL") ??
+    adaptationSet?.querySelector("BaseURL") ??
+    doc.querySelector("Period > BaseURL") ??
+    mpdEl?.querySelector(":scope > BaseURL");
+  const baseUrl = baseEl?.textContent?.trim() || null;
+
+  const segTemplate =
+    representation.querySelector("SegmentTemplate") ??
+    adaptationSet?.querySelector("SegmentTemplate");
+  if (!segTemplate) return null;
+
+  const initTemplate = segTemplate.getAttribute("initialization");
+  const mediaTemplate = segTemplate.getAttribute("media");
+  if (!initTemplate || !mediaTemplate) return null;
+
+  const startNumber = Number.parseInt(
+    segTemplate.getAttribute("startNumber") || "1",
+    10
+  );
+  const timescale = Number.parseInt(
+    segTemplate.getAttribute("timescale") || "1",
+    10
+  );
+
+  const initUrl = resolveTemplateUrl(initTemplate, baseUrl, {
+    repId,
+    number: startNumber,
+    time: 0,
+  });
+
+  const segmentUrls: string[] = [];
+  const timeline = segTemplate.querySelector("SegmentTimeline");
+
+  if (timeline) {
+    const sNodes = Array.from(timeline.querySelectorAll("S"));
+    let currentNumber = startNumber;
+    let currentTime = 0;
+
+    for (const sNode of sNodes) {
+      const tAttr = sNode.getAttribute("t");
+      const dAttr = sNode.getAttribute("d");
+      const rAttr = sNode.getAttribute("r");
+
+      if (tAttr !== null) {
+        currentTime = Number.parseInt(tAttr, 10);
+      }
+      const segDuration = dAttr ? Number.parseInt(dAttr, 10) : 0;
+      const repeat = rAttr ? Number.parseInt(rAttr, 10) : 0;
+      const count = repeat >= 0 ? repeat + 1 : 1;
+
+      for (let i = 0; i < count; i++) {
+        segmentUrls.push(
+          resolveTemplateUrl(mediaTemplate, baseUrl, {
+            repId,
+            number: currentNumber,
+            time: currentTime,
+          })
+        );
+        currentNumber += 1;
+        currentTime += segDuration;
+      }
+    }
+  } else {
+    const fixedDur = Number.parseInt(
+      segTemplate.getAttribute("duration") || "0",
+      10
+    );
+    if (fixedDur > 0 && durationSeconds && timescale > 0) {
+      const segSec = fixedDur / timescale;
+      const totalSegs = Math.ceil(durationSeconds / segSec);
+      for (let i = 0; i < totalSegs; i++) {
+        segmentUrls.push(
+          resolveTemplateUrl(mediaTemplate, baseUrl, {
+            repId,
+            number: startNumber + i,
+            time: i * fixedDur,
+          })
+        );
+      }
+    }
+  }
+
+  if (segmentUrls.length === 0) return null;
+
+  return {
+    mimeCodec,
+    initUrl,
+    segmentUrls,
+    durationSeconds,
+  };
+}
+
+export async function attachDashStream(options: {
+  audio: HTMLAudioElement;
+  mpdUrl: string;
+  onUnsupportedOrError: (reason: string) => void;
+}): Promise<DashPlaybackController | null> {
+  const { audio, mpdUrl, onUnsupportedOrError } = options;
+  const abortController = new AbortController();
+
+  if (typeof window === "undefined" || typeof MediaSource === "undefined") {
+    onUnsupportedOrError("MediaSource is unavailable in this browser.");
+    return null;
+  }
+
+  let objectUrl: string | null = null;
+  let disposed = false;
+
+  const cleanup = () => {
+    disposed = true;
+    abortController.abort();
+    if (objectUrl) {
+      URL.revokeObjectURL(objectUrl);
+      objectUrl = null;
+    }
+  };
+
+  try {
+    const mpdRes = await fetch(mpdUrl, {
+      cache: "no-store",
+      signal: abortController.signal,
+    });
+    if (!mpdRes.ok) {
+      throw new Error(`MPD request failed (${mpdRes.status})`);
+    }
+
+    const xmlText = await mpdRes.text();
+    const parsed = parseDashMpd(xmlText);
+    if (!parsed) {
+      throw new Error("Could not parse DASH MPD manifest.");
+    }
+
+    if (!MediaSource.isTypeSupported(parsed.mimeCodec)) {
+      onUnsupportedOrError(
+        `Browser MSE does not support ${parsed.mimeCodec}.`
+      );
+      return null;
+    }
+
+    const mediaSource = new MediaSource();
+    objectUrl = URL.createObjectURL(mediaSource);
+    audio.src = objectUrl;
+
+    const waitForUpdateEnd = (sb: SourceBuffer) =>
+      new Promise<void>((resolve, reject) => {
+        if (!sb.updating) {
+          resolve();
+          return;
+        }
+        const onEnd = () => {
+          sb.removeEventListener("updateend", onEnd);
+          sb.removeEventListener("error", onErr);
+          resolve();
+        };
+        const onErr = () => {
+          sb.removeEventListener("updateend", onEnd);
+          sb.removeEventListener("error", onErr);
+          reject(new Error("SourceBuffer append failed"));
+        };
+        sb.addEventListener("updateend", onEnd);
+        sb.addEventListener("error", onErr);
+      });
+
+    mediaSource.addEventListener(
+      "sourceopen",
+      async () => {
+        if (disposed) return;
+        try {
+          if (parsed.durationSeconds && Number.isFinite(parsed.durationSeconds)) {
+            mediaSource.duration = parsed.durationSeconds;
+          }
+
+          const sb = mediaSource.addSourceBuffer(parsed.mimeCodec);
+
+          const initRes = await fetch(parsed.initUrl, {
+            signal: abortController.signal,
+          });
+          if (!initRes.ok) {
+            throw new Error(`Init segment HTTP ${initRes.status}`);
+          }
+          const initBuf = await initRes.arrayBuffer();
+          if (disposed) return;
+          sb.appendBuffer(initBuf);
+          await waitForUpdateEnd(sb);
+
+          for (let i = 0; i < parsed.segmentUrls.length; i++) {
+            if (disposed) return;
+
+            // Keep buffer ~35s ahead of playback cursor without overloading memory
+            while (!disposed && sb.buffered.length > 0) {
+              const bufferedEnd = sb.buffered.end(sb.buffered.length - 1);
+              if (bufferedEnd - audio.currentTime < 35) {
+                break;
+              }
+              await new Promise((r) => setTimeout(r, 400));
+            }
+
+            if (disposed) return;
+            const segRes = await fetch(parsed.segmentUrls[i], {
+              signal: abortController.signal,
+            });
+            if (!segRes.ok) {
+              throw new Error(`Segment ${i + 1} HTTP ${segRes.status}`);
+            }
+            const segBuf = await segRes.arrayBuffer();
+            if (disposed) return;
+            sb.appendBuffer(segBuf);
+            await waitForUpdateEnd(sb);
+          }
+
+          if (!disposed && mediaSource.readyState === "open") {
+            mediaSource.endOfStream();
+          }
+        } catch (err) {
+          if (!disposed && !abortController.signal.aborted) {
+            onUnsupportedOrError(
+              err instanceof Error ? err.message : "DASH segment playback failed"
+            );
+          }
+        }
+      },
+      { once: true }
+    );
+
+    return { cleanup };
+  } catch (err) {
+    cleanup();
+    if (!abortController.signal.aborted) {
+      onUnsupportedOrError(
+        err instanceof Error ? err.message : "Failed to initialize DASH playback"
+      );
+    }
+    return null;
+  }
+}

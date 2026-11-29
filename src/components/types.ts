@@ -1,0 +1,111 @@
+export type UiQualityTier = "HIGH" | "LOSSLESS" | "HI_RES_LOSSLESS";
+
+export interface CoverArt {
+  sm: string;
+  md: string;
+  lg: string;
+}
+
+export interface AudioQualityInfo {
+  tier: "LOW" | "HIGH" | "LOSSLESS" | "HI_RES_LOSSLESS" | "DOLBY_ATMOS";
+  bitDepth: number | null;
+  sampleRate: number | null;
+  codec: string;
+  label: string;
+}
+
+export interface NormalizedTrack {
+  id: string;
+  title: string;
+  artist: string;
+  artists: string[];
+  album: string;
+  albumId?: string;
+  albumArtist?: string;
+  trackNumber: number | null;
+  discNumber: number | null;
+  releaseDate: string | null;
+  year: number | null;
+  duration: number | null;
+  isrc: string | null;
+  explicit: boolean;
+  audioQuality: AudioQualityInfo;
+  audioModes: string[];
+  coverArt: CoverArt | null;
+  artworkURL: string | null;
+  albumArtworkURL: string | null;
+  format: string;
+}
+
+export interface NormalizedAlbum {
+  id: string;
+  title: string;
+  artists: string[];
+  albumArtist: string;
+  releaseDate: string | null;
+  year: number | null;
+  numberOfTracks: number | null;
+  numberOfVolumes: number | null;
+  duration: number | null;
+  explicit: boolean;
+  upc: string | null;
+  copyright: string | null;
+  audioQuality: string;
+  audioModes: string[];
+  coverArt: CoverArt | null;
+  tracks?: NormalizedTrack[];
+}
+
+export interface AddonStream {
+  url: string;
+  format: string;
+  quality: string;
+  codec: string;
+  container: string;
+  manifest: "none" | "dash" | "hls";
+  encrypted: false;
+  sampleRate: number | null;
+  bitDepth: number | null;
+  bitrate: number | null;
+  isAtmos: boolean;
+  audioMode: string;
+  expiresAt: string;
+}
+
+export interface StatusResponse {
+  status: "operational" | "unconfigured" | "degraded";
+  addon: {
+    id: string;
+    name: string;
+    version: string;
+  };
+  origin: string;
+  manifestUrl: string;
+  accounts: {
+    configured: number;
+    healthy: number;
+    inCooldown: number;
+    list: Array<{
+      id: string;
+      countryCode: string;
+      healthy: boolean;
+      cooldownUntil: string | null;
+    }>;
+  };
+  cacheBackend: "upstash" | "kv" | "memory";
+  timestamp: string;
+}
+
+export interface DownloadMetadataResponse {
+  track: NormalizedTrack;
+  stream: AddonStream;
+  filename: string;
+  directUrl: string;
+  isDash: boolean;
+}
+
+export interface ApiErrorPayload {
+  error?: string;
+  code?: string;
+  message?: string;
+}
