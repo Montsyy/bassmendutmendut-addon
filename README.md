@@ -1,6 +1,6 @@
-# bassnyamendutmendut
+# bassnyamendutmendut (v2.0)
 
-A BitChord addon and minimalist web interface for Tidal catalog search, normalized metadata resolution, zero-proxy direct audio streaming, and direct client-side download, designed for Vercel deployment.
+A BitChord addon and minimalist web dashboard for Tidal catalog search, normalized metadata resolution, multi-account pool health telemetry, zero-proxy direct audio streaming, and direct client-side download, designed for Vercel deployment.
 
 ## Architecture Overview
 
@@ -27,7 +27,8 @@ A BitChord addon and minimalist web interface for Tidal catalog search, normaliz
 
 ### Web UI & Catalog Extension Routes
 
-- `GET /api/status`: Safe operational health, runtime manifest URL, and active Tidal account pool count (never exposes secrets).
+- `GET /api/public/status`: Sanitized public Tidal account pool health, latency, and pipeline routing status (60s in-memory + CDN `s-maxage=60` cache, zero credentials exposed).
+- `GET /api/status`: Operational health summary, runtime manifest URL, and active Tidal account pool count (never exposes secrets).
 - `GET /api/search?q=...&type=tracks|albums`: Normalized track and album search.
 - `GET /api/download?id=...&quality=LOSSLESS&mode=json|redirect`: Direct CDN download metadata, sanitized filename, or 302 redirect.
 - `GET /api/track/[id]`, `GET /api/album/[id]`, `GET /api/artist/[id]`, `GET /api/playlist/[id]`: Normalized catalog metadata endpoints.
