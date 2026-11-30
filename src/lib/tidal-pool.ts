@@ -768,28 +768,57 @@ export function parseRetryAfter(headerValue: string | null): number | undefined 
   return undefined;
 }
 
-function selectOrderedAccounts(accounts: TidalAccountConfig[]): TidalAccountConfig[] {
+function selectOrderedAccounts(
+  accounts: TidalAccountConfig[],
+  preferCountry?: string
+): TidalAccountConfig[] {
   if (accounts.length === 0) return [];
   const globals = getPoolGlobals();
   const start = globals.roundRobinIndex % accounts.length;
   globals.roundRobinIndex = (start + 1) % accounts.length;
 
   const rotated = [...accounts.slice(start), ...accounts.slice(0, start)];
+  const targetCountry =
+    preferCountry && preferCountry.trim()
+      ? normalizeCountryCode(preferCountry)
+      : undefined;
 
   const now = Date.now();
-  const ready: TidalAccountConfig[] = [];
-  const cooledDown: TidalAccountConfig[] = [];
+  const preferredHealthy: TidalAccountConfig[] = [];
+  const otherHealthy: TidalAccountConfig[] = [];
+  const preferredReady: TidalAccountConfig[] = [];
+  const otherReady: TidalAccountConfig[] = [];
+  const preferredCooledDown: TidalAccountConfig[] = [];
+  const otherCooledDown: TidalAccountConfig[] = [];
 
   for (const acc of rotated) {
     const state = getOrCreateState(acc.id);
-    if (state.cooldownUntil <= now) {
-      ready.push(acc);
+    const isPreferred = targetCountry !== undefined && acc.countryCode === targetCountry;
+    const isReady = state.cooldownUntil <= now;
+    const isHealthy = state.healthy && isReady;
+
+    if (isHealthy) {
+      (isPreferred ? preferredHealthy : otherHealthy).push(acc);
+    } else if (isReady) {
+      (isPreferred ? preferredReady : otherReady).push(acc);
     } else {
-      cooledDown.push(acc);
+      (isPreferred ? preferredCooledDown : otherCooledDown).push(acc);
     }
   }
 
-  return [...ready, ...cooledDown];
+  return [
+    ...preferredHealthy,
+    ...otherHealthy,
+    ...preferredReady,
+    ...otherReady,
+    ...preferredCooledDown,
+    ...otherCooledDown,
+  ];
+}
+
+export interface TidalFailoverOptions {
+  preferCountry?: string;
+  signal?: AbortSignal;
 }
 
 export interface TidalRequestContext {
@@ -805,8 +834,13 @@ export interface TidalRequestContext {
  */
 export async function withTidalFailover<T>(
   operation: (ctx: TidalRequestContext) => Promise<Response>,
-  parseSuccess: (res: Response, account: TidalAccountConfig) => Promise<T>
+  parseSuccess: (res: Response, account: TidalAccountConfig) => Promise<T>,
+  options?: TidalFailoverOptions
 ): Promise<T> {
+  if (options?.signal?.aborted) {
+    throw new TidalPoolError("Tidal request aborted", 504, "upstream_timeout");
+  }
+
   const accounts = loadTidalAccounts();
   if (accounts.length === 0) {
     throw new TidalPoolError(
@@ -816,26 +850,30 @@ export async function withTidalFailover<T>(
     );
   }
 
-  const ordered = selectOrderedAccounts(accounts);
+  const ordered = selectOrderedAccounts(accounts, options?.preferCountry);
   let lastError: TidalPoolError | null = null;
 
   for (const account of ordered) {
+    if (options?.signal?.aborted) {
+      throw new TidalPoolError("Tidal request aborted", 504, "upstream_timeout");
+    }
+
     const controller = new AbortController();
     const timer = setTimeout(
       () => controller.abort(),
       ACCOUNT_ATTEMPT_TIMEOUT_MS
     );
+    const signal = options?.signal
+      ? AbortSignal.any([options.signal, controller.signal])
+      : controller.signal;
 
     try {
-      const accessToken = await getAccessTokenForAccount(
-        account,
-        controller.signal
-      );
+      const accessToken = await getAccessTokenForAccount(account, signal);
 
       const response = await operation({
         account,
         accessToken,
-        signal: controller.signal,
+        signal,
       });
 
       if (response.ok) {
@@ -902,6 +940,10 @@ export async function withTidalFailover<T>(
         response.status === 404 ? "not_found" : "invalid_request"
       );
     } catch (err) {
+      if (options?.signal?.aborted) {
+        throw new TidalPoolError("Tidal request aborted", 504, "upstream_timeout");
+      }
+
       if (
         err instanceof TidalPoolError &&
         (err.code === "not_found" || err.code === "invalid_request")
