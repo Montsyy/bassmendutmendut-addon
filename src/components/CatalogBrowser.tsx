@@ -372,7 +372,7 @@ export function CatalogBrowser({
             className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-60 sm:flex-initial"
           >
             {dlState?.status === "done" ? (
-              <IconCheck className="h-4 w-4 text-emerald-700" />
+              <IconCheck className="h-4 w-4 text-emerald-400" />
             ) : (
               <IconDownload className="h-4 w-4" />
             )}
@@ -386,7 +386,7 @@ export function CatalogBrowser({
   return (
     <section
       aria-labelledby="catalog-panel-heading"
-      className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6"
+      className="noir-panel rounded-2xl border border-[var(--border-hairline)] p-5 sm:p-6"
     >
       <div className="border-b border-[var(--border-hairline)] pb-4">
         <h2
