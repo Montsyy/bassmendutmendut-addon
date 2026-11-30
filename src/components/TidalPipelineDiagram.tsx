@@ -22,7 +22,7 @@ interface TidalPipelineDiagramProps {
   onSelectSlot: (slot: string | null) => void;
 }
 
-const ROW_HEIGHT = 56;
+const ROW_HEIGHT = 64;
 const ROW_GAP = 10;
 const ROW_PITCH = ROW_HEIGHT + ROW_GAP;
 
@@ -35,7 +35,7 @@ function HorizontalConnector({
 }) {
   const stroke = offline ? "#fb7185" : active ? "#34d399" : "#fbbf24";
   return (
-    <div className="flex w-7 shrink-0 items-center justify-center lg:w-10">
+    <div className="flex w-5 shrink-0 items-center justify-center xl:w-7">
       <svg
         viewBox="0 0 40 20"
         className="h-5 w-full overflow-visible"
@@ -188,36 +188,36 @@ export function TidalPipelineDiagram({
       </div>
 
       {/* Desktop Horizontal Pipeline */}
-      <div className="mt-6 hidden md:block">
+      <div className="mt-6 hidden lg:block">
         <div className="flex items-center">
           {/* Node 1: BitChord App */}
-          <div className="w-[146px] shrink-0 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] p-3.5 lg:w-[164px]">
+          <div className="w-[128px] shrink-0 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] p-3 xl:w-[140px]">
             <div className="flex items-center gap-2 text-[var(--text-primary)]">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
                 <IconRadio className="h-3.5 w-3.5 text-emerald-400" />
               </span>
               <span className="text-xs font-semibold tracking-tight">
                 BitChord App
               </span>
             </div>
-            <p className="mt-2 font-mono text-[11px] leading-relaxed text-[var(--text-muted)]">
-              Client player &amp; addon host
+            <p className="mt-2 font-mono text-[11px] leading-snug text-[var(--text-muted)]">
+              Client player &amp; host
             </p>
           </div>
 
           <HorizontalConnector active={hasHealthy} offline={isOffline} />
 
           {/* Node 2: Vercel Edge (sin1) */}
-          <div className="w-[164px] shrink-0 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5 lg:w-[182px]">
+          <div className="w-[142px] shrink-0 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3 xl:w-[156px]">
             <div className="flex items-center gap-2 text-[var(--text-primary)]">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
                 <IconServer className="h-3.5 w-3.5 text-sky-400" />
               </span>
               <span className="text-xs font-semibold tracking-tight">
                 Vercel Edge ({data?.system.region ?? "sin1"})
               </span>
             </div>
-            <p className="mt-2 font-mono text-[11px] leading-relaxed text-[var(--text-muted)]">
+            <p className="mt-2 font-mono text-[11px] leading-snug text-[var(--text-muted)]">
               Metadata &amp; manifest decoder
             </p>
           </div>
@@ -225,16 +225,16 @@ export function TidalPipelineDiagram({
           <HorizontalConnector active={hasHealthy} offline={isOffline} />
 
           {/* Node 3: Pool Router */}
-          <div className="w-[160px] shrink-0 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5 lg:w-[178px]">
+          <div className="w-[138px] shrink-0 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3 xl:w-[152px]">
             <div className="flex items-center gap-2 text-[var(--text-primary)]">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
                 <IconRoute className="h-3.5 w-3.5 text-emerald-400" />
               </span>
               <span className="text-xs font-semibold tracking-tight">
                 Pool Router
               </span>
             </div>
-            <p className="mt-2 font-mono text-[11px] leading-relaxed text-[var(--text-muted)]">
+            <p className="mt-2 font-mono text-[11px] leading-snug text-[var(--text-muted)]">
               Round-Robin &amp; 4s Failover
             </p>
           </div>
@@ -244,7 +244,7 @@ export function TidalPipelineDiagram({
             <svg
               viewBox={`0 0 48 ${svgHeight}`}
               style={{ height: `${svgHeight}px` }}
-              className="w-9 shrink-0 lg:w-12"
+              className="w-6 shrink-0 xl:w-8"
               preserveAspectRatio="none"
               aria-hidden="true"
             >
@@ -287,7 +287,7 @@ export function TidalPipelineDiagram({
             </svg>
 
             {/* Node 4: Account Pool Branches */}
-            <div className="min-w-0 flex-1 space-y-2.5">
+            <div className="min-w-[260px] flex-1 space-y-2.5">
               {accounts.length === 0 ? (
                 <div
                   style={{ height: `${ROW_HEIGHT}px` }}
@@ -320,7 +320,7 @@ export function TidalPipelineDiagram({
                       }
                       style={{ height: `${ROW_HEIGHT}px` }}
                       aria-pressed={selectedSlot === account.slot}
-                      className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 text-left transition-all ${
+                      className={`flex w-full flex-col justify-center rounded-xl border px-3 py-2 text-left transition-all ${
                         isInspected
                           ? "border-[var(--border-strong)] bg-[var(--bg-surface)] ring-1 ring-white/10"
                           : meta.isActive
@@ -328,31 +328,40 @@ export function TidalPipelineDiagram({
                             : "border-[var(--border-hairline)] bg-[var(--bg-subtle)]/70 opacity-75 hover:opacity-100"
                       }`}
                     >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span
-                          className={`h-2 w-2 shrink-0 rounded-full ${meta.dotClass}`}
-                          aria-hidden="true"
-                        />
-                        <span className="truncate font-mono text-xs font-semibold text-[var(--text-primary)]">
-                          {account.slot}
-                        </span>
-                        <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-page)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
-                          {account.countryCode}
-                        </span>
-                        {isPrimary && (
-                          <span className="hidden rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-medium text-emerald-300 xl:inline-block">
-                            Next
+                      <div className="flex w-full items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span
+                            className={`h-2 w-2 shrink-0 rounded-full ${meta.dotClass}`}
+                            aria-hidden="true"
+                          />
+                          <span className="shrink-0 whitespace-nowrap font-mono text-xs font-semibold text-[var(--text-primary)]">
+                            {account.slot}
                           </span>
-                        )}
-                      </div>
+                          <span className="shrink-0 rounded border border-[var(--border-hairline)] bg-[var(--bg-page)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
+                            {account.countryCode}
+                          </span>
+                        </div>
 
-                      <div className="flex shrink-0 items-center gap-2">
                         <span
-                          className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-medium ${meta.badgeClass}`}
+                          className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 font-mono text-[10px] font-medium ${meta.badgeClass}`}
                         >
                           {meta.label}
                         </span>
-                        <span className="w-12 text-right font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
+                      </div>
+
+                      <div className="mt-1 flex w-full items-center justify-between gap-2 pl-4">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          {isPrimary ? (
+                            <span className="shrink-0 rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-medium text-emerald-300">
+                              Next
+                            </span>
+                          ) : (
+                            <span className="truncate font-mono text-[10px] text-[var(--text-muted)]">
+                              {formatQualityTier(account.tier)}
+                            </span>
+                          )}
+                        </div>
+                        <span className="shrink-0 font-mono text-[11px] tabular-nums text-[var(--text-secondary)]">
                           {formatLatency(account.latencyMs)}
                         </span>
                       </div>
@@ -365,7 +374,7 @@ export function TidalPipelineDiagram({
             <svg
               viewBox={`0 0 48 ${svgHeight}`}
               style={{ height: `${svgHeight}px` }}
-              className="w-9 shrink-0 lg:w-12"
+              className="w-6 shrink-0 xl:w-8"
               preserveAspectRatio="none"
               aria-hidden="true"
             >
@@ -409,23 +418,23 @@ export function TidalPipelineDiagram({
           </div>
 
           {/* Node 5: Tidal Direct CDN */}
-          <div className="w-[158px] shrink-0 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] p-3.5 lg:w-[178px]">
+          <div className="w-[136px] shrink-0 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] p-3 xl:w-[150px]">
             <div className="flex items-center gap-2 text-[var(--text-primary)]">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
                 <IconZap className="h-3.5 w-3.5 text-emerald-400" />
               </span>
               <span className="text-xs font-semibold tracking-tight">
                 Tidal Direct CDN
               </span>
             </div>
-            <p className="mt-2 font-mono text-[11px] leading-relaxed text-[var(--text-muted)]">
-              FLAC / Hi-Res audio origin
+            <p className="mt-2 font-mono text-[11px] leading-snug text-[var(--text-muted)]">
+              FLAC / Hi-Res origin
             </p>
           </div>
         </div>
 
         {/* Direct Return Path: Tidal Direct CDN -> BitChord App */}
-        <div className="relative mt-2 px-[72px] lg:px-[82px]">
+        <div className="relative mt-2 px-[64px] xl:px-[72px]">
           <svg
             viewBox="0 0 800 44"
             className="h-11 w-full overflow-visible"
@@ -468,7 +477,7 @@ export function TidalPipelineDiagram({
       </div>
 
       {/* Mobile Vertical Pipeline */}
-      <div className="mt-5 md:hidden">
+      <div className="mt-5 lg:hidden">
         <div className="flex flex-col items-stretch">
           <div className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] p-3.5">
             <div className="flex items-center justify-between gap-2">
