@@ -1,18 +1,28 @@
 import Link from "next/link";
 import { AdminPanel } from "@/components/AdminPanel";
-import { IconArrowLeft } from "@/components/icons";
+import { IconArrowLeft, IconLock } from "@/components/icons";
 
 export default function AdminPage() {
   return (
-    <div className="min-h-screen bg-[var(--bg-page)] pb-16">
+    <div className="min-h-screen bg-[var(--bg-page)] pb-28">
       <header className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-5 sm:px-6">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-6">
           <div className="min-w-0">
-            <h1 className="truncate font-mono text-lg font-semibold tracking-tight text-[var(--text-primary)] sm:text-xl">
-              bassnyamendutmendut / admin
-            </h1>
-            <p className="mt-0.5 text-sm text-[var(--text-secondary)]">
-              Tidal account pool health check, device login, and Vercel sync
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="truncate font-mono text-lg font-semibold tracking-tight text-[var(--text-primary)] sm:text-xl">
+                bassnyamendutmendut / admin
+              </h1>
+              <span className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--text-secondary)]">
+                v2.4.1
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[var(--text-secondary)]">
+                <IconLock className="h-3 w-3 text-[var(--text-muted)]" />
+                <span>Private Workspace</span>
+              </span>
+            </div>
+            <p className="mt-1 text-sm text-[var(--text-secondary)]">
+              Private manifest URL, catalog search &amp; player, Tidal account
+              pool, and Vercel sync
             </p>
           </div>
           <Link

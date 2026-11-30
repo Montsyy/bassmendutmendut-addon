@@ -24,6 +24,8 @@ import type {
 type SearchType = "tracks" | "albums";
 
 interface CatalogBrowserProps {
+  adminPassword: string;
+  streamBaseUrl: string | null;
   activeTrackId: string | null;
   onPlayStream: (playback: ActivePlayback) => void;
 }
@@ -55,6 +57,8 @@ function formatQualityBadge(track: NormalizedTrack): string {
 }
 
 export function CatalogBrowser({
+  adminPassword,
+  streamBaseUrl,
   activeTrackId,
   onPlayStream,
 }: CatalogBrowserProps) {
@@ -90,7 +94,13 @@ export function CatalogBrowser({
 
     try {
       const res = await fetch(
-        `/api/search?q=${encodeURIComponent(trimmed)}&type=${encodeURIComponent(searchType)}&quality=${encodeURIComponent(quality)}&limit=20`
+        `/api/search?q=${encodeURIComponent(trimmed)}&type=${encodeURIComponent(searchType)}&quality=${encodeURIComponent(quality)}&limit=20`,
+        {
+          cache: "no-store",
+          headers: {
+            "x-admin-password": adminPassword,
+          },
+        }
       );
       const data = (await res.json().catch(() => ({}))) as {
         tracks?: NormalizedTrack[];
@@ -117,11 +127,18 @@ export function CatalogBrowser({
 
   const handlePlayTrack = useCallback(
     async (track: NormalizedTrack) => {
+      if (!streamBaseUrl) {
+        setActionError(
+          "Private stream endpoint is still loading. Refresh the admin manifest card above."
+        );
+        return;
+      }
+
       setLoadingPlayId(track.id);
       setActionError(null);
       try {
         const res = await fetch(
-          `/stream/${encodeURIComponent(track.id)}?quality=${encodeURIComponent(quality)}&atmos=off`,
+          `${streamBaseUrl}/${encodeURIComponent(track.id)}?quality=${encodeURIComponent(quality)}&atmos=off`,
           { cache: "no-store" }
         );
         const data = (await res.json().catch(() => ({}))) as AddonStream &
@@ -146,7 +163,7 @@ export function CatalogBrowser({
         setLoadingPlayId(null);
       }
     },
-    [quality, onPlayStream]
+    [quality, streamBaseUrl, onPlayStream]
   );
 
   const handleDownloadTrack = useCallback(
@@ -161,6 +178,7 @@ export function CatalogBrowser({
         const result = await downloadTrackDirect(
           track,
           quality,
+          adminPassword,
           (progress: DownloadProgress) => {
             let label = "Downloading";
             if (progress.phase === "resolving") label = "Resolving";
@@ -209,7 +227,7 @@ export function CatalogBrowser({
         setActionError(message);
       }
     },
-    [quality]
+    [quality, adminPassword]
   );
 
   const toggleAlbumTracks = async (albumId: string) => {
@@ -229,7 +247,12 @@ export function CatalogBrowser({
     }));
 
     try {
-      const res = await fetch(`/api/album/${encodeURIComponent(albumId)}`);
+      const res = await fetch(`/api/album/${encodeURIComponent(albumId)}`, {
+        cache: "no-store",
+        headers: {
+          "x-admin-password": adminPassword,
+        },
+      });
       const data = (await res.json().catch(() => ({}))) as {
         album?: NormalizedAlbum;
       } & ApiErrorPayload;

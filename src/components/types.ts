@@ -80,6 +80,7 @@ export interface StatusResponse {
     version: string;
   };
   origin: string;
+  baseUrl?: string;
   manifestUrl: string;
   accounts: {
     configured: number;
@@ -94,6 +95,18 @@ export interface StatusResponse {
   };
   cacheBackend: "upstash" | "kv" | "memory";
   timestamp: string;
+}
+
+export interface AdminManifestResponse {
+  name: string;
+  version: string;
+  origin: string;
+  manifestKey: string;
+  baseUrl: string;
+  manifestUrl: string;
+  searchUrl: string;
+  streamBaseUrl: string;
+  keySource: "env" | "derived";
 }
 
 export interface DownloadMetadataResponse {
@@ -129,7 +142,7 @@ export interface PublicAccountHealth {
 }
 
 export interface PublicStatusResponse {
-  version: "2.4.0" | string;
+  version: "2.4.1" | string;
   system: {
     status: PublicSystemStatus;
     region: string;

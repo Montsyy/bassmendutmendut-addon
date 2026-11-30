@@ -1,12 +1,8 @@
-import { NextRequest } from "next/server";
+import { optionsResponse } from "@/lib/http";
 import {
-  CACHE_CONTROL,
-  handleRouteError,
-  headResponse,
-  jsonResponse,
-  optionsResponse,
-} from "@/lib/http";
-import { searchTracks, toBitChordSearchTrack } from "@/lib/tidal-client";
+  privateAddonForbiddenHeadResponse,
+  privateAddonForbiddenResponse,
+} from "@/lib/manifest-auth";
 
 export const runtime = "nodejs";
 
@@ -15,46 +11,9 @@ export async function OPTIONS() {
 }
 
 export async function HEAD() {
-  return headResponse({
-    cacheControl: CACHE_CONTROL.catalog,
-  });
+  return privateAddonForbiddenHeadResponse();
 }
 
-export async function GET(req: NextRequest) {
-  try {
-    const sp = req.nextUrl.searchParams;
-    const q = sp.get("q")?.trim() ?? "";
-
-    if (!q) {
-      return jsonResponse(
-        { tracks: [] },
-        { status: 200, cacheControl: CACHE_CONTROL.catalog }
-      );
-    }
-
-    const title = sp.get("title")?.trim() || undefined;
-    const artist = sp.get("artist")?.trim() || undefined;
-    const limitParam = sp.get("limit");
-    const parsedLimit = limitParam ? Number.parseInt(limitParam, 10) : 25;
-    const limit = Number.isFinite(parsedLimit) ? parsedLimit : 25;
-
-    const tracks = await searchTracks({
-      query: q,
-      limit,
-      title,
-      artist,
-    });
-
-    return jsonResponse(
-      {
-        tracks: tracks.map(toBitChordSearchTrack),
-      },
-      {
-        status: 200,
-        cacheControl: CACHE_CONTROL.catalog,
-      }
-    );
-  } catch (err) {
-    return handleRouteError(err);
-  }
+export async function GET() {
+  return privateAddonForbiddenResponse();
 }

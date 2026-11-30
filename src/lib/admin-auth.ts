@@ -6,6 +6,12 @@ function sha256Digest(value: string): Buffer {
   return createHash("sha256").update(value, "utf8").digest();
 }
 
+export const ADMIN_CORS_HEADERS: Record<string, string> = {
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, x-admin-password",
+  "Cache-Control": "no-store",
+};
+
 /**
  * Validates the `x-admin-password` request header against `process.env.ADMIN_PASSWORD`
  * using constant-time comparison over equal-length SHA-256 digests.
@@ -17,7 +23,8 @@ export function requireAdminAuth(req: Request): NextResponse | null {
     return errorResponse(
       503,
       "admin_unconfigured",
-      "ADMIN_PASSWORD is not configured on the server"
+      "ADMIN_PASSWORD is not configured on the server",
+      ADMIN_CORS_HEADERS
     );
   }
 
@@ -26,7 +33,8 @@ export function requireAdminAuth(req: Request): NextResponse | null {
     return errorResponse(
       401,
       "unauthorized",
-      "Invalid or missing x-admin-password"
+      "Invalid or missing x-admin-password",
+      ADMIN_CORS_HEADERS
     );
   }
 
@@ -36,15 +44,10 @@ export function requireAdminAuth(req: Request): NextResponse | null {
     return errorResponse(
       401,
       "unauthorized",
-      "Invalid or missing x-admin-password"
+      "Invalid or missing x-admin-password",
+      ADMIN_CORS_HEADERS
     );
   }
 
   return null;
 }
-
-export const ADMIN_CORS_HEADERS: Record<string, string> = {
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, x-admin-password",
-  "Cache-Control": "no-store",
-};

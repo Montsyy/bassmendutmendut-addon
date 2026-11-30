@@ -252,11 +252,17 @@ async function fetchCoverBytes(
 
 async function fetchDownloadMetadata(
   trackId: string,
-  quality: UiQualityTier
+  quality: UiQualityTier,
+  adminPassword: string
 ): Promise<DownloadMetadataResponse> {
   const res = await fetch(
     `/api/download?id=${encodeURIComponent(trackId)}&quality=${encodeURIComponent(quality)}&mode=json`,
-    { cache: "no-store" }
+    {
+      cache: "no-store",
+      headers: {
+        "x-admin-password": adminPassword,
+      },
+    }
   );
   if (!res.ok) {
     const err = (await res.json().catch(() => ({}))) as ApiErrorPayload;
@@ -268,18 +274,17 @@ async function fetchDownloadMetadata(
 export async function downloadTrackDirect(
   track: NormalizedTrack,
   quality: UiQualityTier,
+  adminPassword: string,
   onProgress?: (progress: DownloadProgress) => void
 ): Promise<DownloadResult> {
   onProgress?.({ phase: "resolving", percent: null });
 
-  let meta = await fetchDownloadMetadata(track.id, quality);
+  let meta = await fetchDownloadMetadata(track.id, quality, adminPassword);
   let usedFallbackQuality = false;
-  let effectiveQuality: UiQualityTier = quality;
 
   // Segmented MPD cannot be saved as a single audio file directly; switch to LOSSLESS BTS direct URL.
   if (meta.isDash) {
-    meta = await fetchDownloadMetadata(track.id, "LOSSLESS");
-    effectiveQuality = "LOSSLESS";
+    meta = await fetchDownloadMetadata(track.id, "LOSSLESS", adminPassword);
     usedFallbackQuality = true;
     if (meta.isDash) {
       throw new Error(
@@ -296,75 +301,63 @@ export async function downloadTrackDirect(
       : undefined,
   });
 
-  try {
-    const cdnRes = await fetch(meta.directUrl);
-    if (!cdnRes.ok) {
-      throw new Error(`CDN responded with ${cdnRes.status}`);
-    }
-
-    const totalHeader = cdnRes.headers.get("content-length");
-    const totalBytes = totalHeader ? Number.parseInt(totalHeader, 10) : 0;
-
-    let arrayBuffer: ArrayBuffer;
-    if (cdnRes.body && totalBytes > 0) {
-      const reader = cdnRes.body.getReader();
-      const chunks: Uint8Array[] = [];
-      let received = 0;
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (value) {
-          chunks.push(value);
-          received += value.byteLength;
-          const pct = Math.min(99, Math.round((received / totalBytes) * 100));
-          onProgress?.({ phase: "downloading", percent: pct });
-        }
-      }
-      const merged = concatUint8Arrays(chunks);
-      arrayBuffer = merged.buffer.slice(
-        merged.byteOffset,
-        merged.byteOffset + merged.byteLength
-      ) as ArrayBuffer;
-    } else {
-      arrayBuffer = await cdnRes.arrayBuffer();
-    }
-
-    let finalBlob: Blob;
-    let tagged = false;
-
-    if (meta.stream.container === "flac") {
-      onProgress?.({ phase: "tagging", percent: 100 });
-      const cover = await fetchCoverBytes(
-        meta.track.coverArt?.md ?? track.coverArt?.md
-      );
-      finalBlob = embedFlacTags(arrayBuffer, meta.track, cover);
-      tagged = true;
-    } else {
-      finalBlob = new Blob([arrayBuffer], {
-        type:
-          cdnRes.headers.get("content-type") ||
-          (meta.stream.container === "m4a" ? "audio/mp4" : "audio/flac"),
-      });
-    }
-
-    onProgress?.({ phase: "saving", percent: 100 });
-    triggerBrowserSave(finalBlob, meta.filename);
-
-    return {
-      filename: meta.filename,
-      usedFallbackQuality,
-      tagged,
-      directFallbackRedirect: false,
-    };
-  } catch {
-    // If browser CORS blocks direct fetch from CDN, delegate directly via 302 redirect (still zero bytes through Vercel).
-    const redirectUrl = `/api/download?id=${encodeURIComponent(track.id)}&quality=${encodeURIComponent(effectiveQuality)}&mode=redirect`;
-    triggerBrowserSave(redirectUrl, meta.filename);
-    return {
-      filename: meta.filename,
-      usedFallbackQuality,
-      tagged: false,
-      directFallbackRedirect: true,
-    };
+  const cdnRes = await fetch(meta.directUrl);
+  if (!cdnRes.ok) {
+    throw new Error(`CDN responded with ${cdnRes.status}`);
   }
+
+  const totalHeader = cdnRes.headers.get("content-length");
+  const totalBytes = totalHeader ? Number.parseInt(totalHeader, 10) : 0;
+
+  let arrayBuffer: ArrayBuffer;
+  if (cdnRes.body && totalBytes > 0) {
+    const reader = cdnRes.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let received = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        chunks.push(value);
+        received += value.byteLength;
+        const pct = Math.min(99, Math.round((received / totalBytes) * 100));
+        onProgress?.({ phase: "downloading", percent: pct });
+      }
+    }
+    const merged = concatUint8Arrays(chunks);
+    arrayBuffer = merged.buffer.slice(
+      merged.byteOffset,
+      merged.byteOffset + merged.byteLength
+    ) as ArrayBuffer;
+  } else {
+    arrayBuffer = await cdnRes.arrayBuffer();
+  }
+
+  let finalBlob: Blob;
+  let tagged = false;
+
+  if (meta.stream.container === "flac") {
+    onProgress?.({ phase: "tagging", percent: 100 });
+    const cover = await fetchCoverBytes(
+      meta.track.coverArt?.md ?? track.coverArt?.md
+    );
+    finalBlob = embedFlacTags(arrayBuffer, meta.track, cover);
+    tagged = true;
+  } else {
+    finalBlob = new Blob([arrayBuffer], {
+      type:
+        cdnRes.headers.get("content-type") ||
+        (meta.stream.container === "m4a" ? "audio/mp4" : "audio/flac"),
+    });
+  }
+
+  onProgress?.({ phase: "saving", percent: 100 });
+  triggerBrowserSave(finalBlob, meta.filename);
+
+  return {
+    filename: meta.filename,
+    usedFallbackQuality,
+    tagged,
+    directFallbackRedirect: false,
+  };
 }

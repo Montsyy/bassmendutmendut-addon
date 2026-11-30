@@ -1,6 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AudioPlayerBar, type ActivePlayback } from "./AudioPlayerBar";
+import { CatalogBrowser } from "./CatalogBrowser";
+import { ManifestStatusPanel } from "./ManifestStatusPanel";
 import {
   IconActivity,
   IconAlertCircle,
@@ -12,10 +15,17 @@ import {
   IconLock,
   IconPlus,
   IconRefresh,
+  IconSearch,
+  IconServer,
   IconShield,
   IconTrash,
   IconUser,
 } from "./icons";
+import type {
+  AddonStream,
+  AdminManifestResponse,
+  NormalizedTrack,
+} from "./types";
 
 const SESSION_STORAGE_KEY = "mendut_admin_password";
 
@@ -303,6 +313,16 @@ export function AdminPanel() {
     deploymentUrl?: string;
   } | null>(null);
 
+  // Admin Manifest & Catalog Workspace state
+  const [activeWorkspaceTab, setActiveWorkspaceTab] = useState<
+    "pool" | "catalog"
+  >("pool");
+  const [manifestInfo, setManifestInfo] =
+    useState<AdminManifestResponse | null>(null);
+  const [manifestLoading, setManifestLoading] = useState<boolean>(false);
+  const [manifestError, setManifestError] = useState<string | null>(null);
+  const [playback, setPlayback] = useState<ActivePlayback | null>(null);
+
   const stopAllPolling = useCallback(() => {
     if (pollTimerRef.current) {
       clearInterval(pollTimerRef.current);
@@ -322,6 +342,62 @@ export function AdminPanel() {
       }
     };
   }, [stopAllPolling]);
+
+  const loadAdminManifest = useCallback(async (password: string) => {
+    setManifestLoading(true);
+    setManifestError(null);
+    try {
+      const res = await fetch("/api/admin/manifest", {
+        cache: "no-store",
+        headers: {
+          "x-admin-password": password,
+        },
+      });
+      const data = (await res.json().catch(() => ({}))) as Partial<
+        AdminManifestResponse
+      > & { error?: string; message?: string };
+
+      if (!res.ok || !data.manifestUrl || !data.baseUrl) {
+        throw new Error(
+          data.message || data.error || `Gagal memuat manifest (${res.status})`
+        );
+      }
+
+      setManifestInfo(data as AdminManifestResponse);
+    } catch (err) {
+      setManifestError(
+        err instanceof Error
+          ? err.message
+          : "Tidak dapat memuat private manifest URL."
+      );
+    } finally {
+      setManifestLoading(false);
+    }
+  }, []);
+
+  const handleFallbackToLossless = useCallback(
+    async (track: NormalizedTrack, reason: string) => {
+      if (!manifestInfo?.streamBaseUrl) return;
+      try {
+        const res = await fetch(
+          `${manifestInfo.streamBaseUrl}/${encodeURIComponent(track.id)}?quality=LOSSLESS&atmos=off`,
+          { cache: "no-store" }
+        );
+        if (!res.ok) return;
+        const stream = (await res.json()) as AddonStream;
+        if (!stream.url) return;
+
+        setPlayback({
+          track,
+          stream,
+          fallbackNotice: `${reason} Playing 16-bit / 44.1 kHz Lossless CDN fallback.`,
+        });
+      } catch {
+        // Keep current playback state if fallback fails.
+      }
+    },
+    [manifestInfo]
+  );
 
   const runHealthCheck = useCallback(
     async (
@@ -371,6 +447,8 @@ export function AdminPanel() {
           sessionStorage.removeItem(SESSION_STORAGE_KEY);
           setAuthenticated(false);
           setAdminPassword("");
+          setManifestInfo(null);
+          setPlayback(null);
           setAuthError(data.message || "Password admin tidak valid.");
           return false;
         }
@@ -401,6 +479,9 @@ export function AdminPanel() {
           setHealthSummary(data.summary);
           setHealthResults(data.results);
         }
+        if (isInitialAuth) {
+          void loadAdminManifest(password);
+        }
         return true;
       } catch (err) {
         const msg =
@@ -418,7 +499,7 @@ export function AdminPanel() {
         setHealthLoading(false);
       }
     },
-    []
+    [loadAdminManifest]
   );
 
   useEffect(() => {
@@ -464,6 +545,10 @@ export function AdminPanel() {
     setRemovedServerIds([]);
     setSyncResult(null);
     setAuthError(null);
+    setManifestInfo(null);
+    setManifestError(null);
+    setPlayback(null);
+    setActiveWorkspaceTab("pool");
   };
 
   const syncPoolToVercel = useCallback(
@@ -1047,8 +1132,80 @@ export function AdminPanel() {
 
   return (
     <div className="space-y-6">
-      {/* Main Health & Account Pool Card */}
-      <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6">
+      {/* Private Admin Manifest & BitChord Connect Card */}
+      <ManifestStatusPanel
+        manifest={manifestInfo}
+        loading={manifestLoading}
+        error={manifestError}
+        onRefresh={() => {
+          if (adminPassword) {
+            void loadAdminManifest(adminPassword);
+          }
+        }}
+      />
+
+      {/* Admin Workspace Navigation Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label="Admin workspace sections"
+          className="inline-flex rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-1"
+        >
+          <button
+            type="button"
+            role="tab"
+            id="admin-tab-pool"
+            aria-selected={activeWorkspaceTab === "pool"}
+            aria-controls="admin-panel-pool"
+            onClick={() => setActiveWorkspaceTab("pool")}
+            className={`inline-flex min-h-[40px] items-center gap-2 rounded-lg px-4 py-2 text-xs font-medium transition-colors sm:text-sm ${
+              activeWorkspaceTab === "pool"
+                ? "border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <IconServer className="h-4 w-4" />
+            <span>Tidal Account Pool</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            id="admin-tab-catalog"
+            aria-selected={activeWorkspaceTab === "catalog"}
+            aria-controls="admin-panel-catalog"
+            onClick={() => setActiveWorkspaceTab("catalog")}
+            className={`inline-flex min-h-[40px] items-center gap-2 rounded-lg px-4 py-2 text-xs font-medium transition-colors sm:text-sm ${
+              activeWorkspaceTab === "catalog"
+                ? "border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <IconSearch className="h-4 w-4" />
+            <span>Search, Player &amp; Download</span>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleLockSession}
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+        >
+          <IconLock className="h-3.5 w-3.5" />
+          <span>Kunci Sesi</span>
+        </button>
+      </div>
+
+      {/* Tab 1: Tidal Account Pool & Vercel Sync */}
+      <div
+        id="admin-panel-pool"
+        role="tabpanel"
+        aria-labelledby="admin-tab-pool"
+        hidden={activeWorkspaceTab !== "pool"}
+        className="space-y-6"
+      >
+        {/* Main Health & Account Pool Card */}
+        <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-base font-semibold text-[var(--text-primary)]">
@@ -1093,15 +1250,6 @@ export function AdminPanel() {
                 <span>Bersihkan Akun Bermasalah</span>
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={handleLockSession}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-            >
-              <IconLock className="h-3.5 w-3.5" />
-              <span>Kunci Sesi</span>
-            </button>
           </div>
         </div>
 
@@ -1756,6 +1904,30 @@ export function AdminPanel() {
           </div>
         )}
       </section>
+      </div>
+
+      {/* Tab 2: Authenticated Catalog Search, Player & Direct Download */}
+      <div
+        id="admin-panel-catalog"
+        role="tabpanel"
+        aria-labelledby="admin-tab-catalog"
+        hidden={activeWorkspaceTab !== "catalog"}
+      >
+        <CatalogBrowser
+          adminPassword={adminPassword}
+          streamBaseUrl={manifestInfo?.streamBaseUrl ?? null}
+          activeTrackId={playback?.track.id ?? null}
+          onPlayStream={setPlayback}
+        />
+      </div>
+
+      <AudioPlayerBar
+        playback={playback}
+        onFallbackToLossless={(track, reason) => {
+          void handleFallbackToLossless(track, reason);
+        }}
+        onClose={() => setPlayback(null)}
+      />
     </div>
   );
 }

@@ -113,7 +113,7 @@ export function AccountPoolHealth({
             className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--accent-solid)] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[var(--accent-hover)]"
           >
             <IconShield className="h-3.5 w-3.5" />
-            <span>Open Admin</span>
+            <span>Admin Login</span>
           </Link>
         </div>
       ) : (

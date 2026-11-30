@@ -1,16 +1,26 @@
 import { NextRequest } from "next/server";
-import { CACHE_CONTROL, jsonResponse, optionsResponse } from "@/lib/http";
+import { ADMIN_CORS_HEADERS, requireAdminAuth } from "@/lib/admin-auth";
+import { jsonResponse, optionsResponse } from "@/lib/http";
+import { resolveAdminManifestKey } from "@/lib/manifest-auth";
 import { getBaseUrl } from "@/lib/origin";
 import { getPoolStatus } from "@/lib/tidal-pool";
 
 export const runtime = "nodejs";
 
 export async function OPTIONS() {
-  return optionsResponse();
+  return optionsResponse(ADMIN_CORS_HEADERS);
 }
 
 export async function GET(req: NextRequest) {
-  const origin = getBaseUrl(req);
+  const authError = requireAdminAuth(req);
+  if (authError) return authError;
+
+  const origin = getBaseUrl(req).replace(/\/+$/, "");
+  const resolved = resolveAdminManifestKey();
+  const baseUrl = resolved
+    ? `${origin}/u/${encodeURIComponent(resolved.key)}`
+    : origin;
+  const manifestUrl = `${baseUrl}/manifest.json`;
   const pool = getPoolStatus();
 
   const status =
@@ -26,10 +36,11 @@ export async function GET(req: NextRequest) {
       addon: {
         id: "tech.mendut.bassnyamendutmendut",
         name: "bassnyamendutmendut",
-        version: "2.4.0",
+        version: "2.4.1",
       },
       origin,
-      manifestUrl: `${origin}/manifest.json`,
+      baseUrl,
+      manifestUrl,
       accounts: {
         configured: pool.configuredCount,
         healthy: pool.healthyCount,
@@ -41,7 +52,8 @@ export async function GET(req: NextRequest) {
     },
     {
       status: 200,
-      cacheControl: CACHE_CONTROL.status,
+      cacheControl: "no-store",
+      headers: ADMIN_CORS_HEADERS,
     }
   );
 }

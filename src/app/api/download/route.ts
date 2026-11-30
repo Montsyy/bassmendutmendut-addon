@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { ADMIN_CORS_HEADERS, requireAdminAuth } from "@/lib/admin-auth";
 import {
   CACHE_CONTROL,
   CORS_HEADERS,
@@ -7,6 +8,7 @@ import {
   jsonResponse,
   optionsResponse,
 } from "@/lib/http";
+import { resolveAdminManifestKey } from "@/lib/manifest-auth";
 import { getBaseUrl } from "@/lib/origin";
 import {
   buildSafeFilename,
@@ -17,10 +19,13 @@ import {
 export const runtime = "nodejs";
 
 export async function OPTIONS() {
-  return optionsResponse();
+  return optionsResponse(ADMIN_CORS_HEADERS);
 }
 
 export async function GET(req: NextRequest) {
+  const authError = requireAdminAuth(req);
+  if (authError) return authError;
+
   try {
     const sp = req.nextUrl.searchParams;
     const id = sp.get("id")?.trim() ?? "";
@@ -28,7 +33,8 @@ export async function GET(req: NextRequest) {
       return errorResponse(
         400,
         "invalid_request",
-        "Query parameter 'id' is required"
+        "Query parameter 'id' is required",
+        ADMIN_CORS_HEADERS
       );
     }
 
@@ -38,11 +44,17 @@ export async function GET(req: NextRequest) {
       return errorResponse(
         400,
         "invalid_request",
-        "Query parameter 'mode' must be 'json' or 'redirect'"
+        "Query parameter 'mode' must be 'json' or 'redirect'",
+        ADMIN_CORS_HEADERS
       );
     }
 
-    const baseUrl = getBaseUrl(req);
+    const baseOrigin = getBaseUrl(req).replace(/\/+$/, "");
+    const manifestKey = resolveAdminManifestKey();
+    const baseUrl = manifestKey
+      ? `${baseOrigin}/u/${encodeURIComponent(manifestKey.key)}`
+      : baseOrigin;
+
     const [track, stream] = await Promise.all([
       getTrackById(id),
       resolveStream({
@@ -61,6 +73,7 @@ export async function GET(req: NextRequest) {
           status: 302,
           headers: {
             ...CORS_HEADERS,
+            ...ADMIN_CORS_HEADERS,
             "Cache-Control": CACHE_CONTROL.stream,
           },
         });
@@ -79,6 +92,7 @@ export async function GET(req: NextRequest) {
           status: 302,
           headers: {
             ...CORS_HEADERS,
+            ...ADMIN_CORS_HEADERS,
             "Cache-Control": CACHE_CONTROL.stream,
           },
         });
@@ -93,7 +107,11 @@ export async function GET(req: NextRequest) {
           mpdUrl: stream.url,
           filename,
         },
-        { status: 422, cacheControl: CACHE_CONTROL.stream }
+        {
+          status: 422,
+          cacheControl: CACHE_CONTROL.stream,
+          headers: ADMIN_CORS_HEADERS,
+        }
       );
     }
 
@@ -105,7 +123,11 @@ export async function GET(req: NextRequest) {
         directUrl: stream.url,
         isDash: stream.manifest === "dash",
       },
-      { status: 200, cacheControl: CACHE_CONTROL.stream }
+      {
+        status: 200,
+        cacheControl: CACHE_CONTROL.stream,
+        headers: ADMIN_CORS_HEADERS,
+      }
     );
   } catch (err) {
     return handleRouteError(err);

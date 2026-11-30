@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
+import { ADMIN_CORS_HEADERS, requireAdminAuth } from "@/lib/admin-auth";
 import {
-  CACHE_CONTROL,
   errorResponse,
   handleRouteError,
   jsonResponse,
@@ -11,10 +11,13 @@ import { searchAlbums, searchTracks } from "@/lib/tidal-client";
 export const runtime = "nodejs";
 
 export async function OPTIONS() {
-  return optionsResponse();
+  return optionsResponse(ADMIN_CORS_HEADERS);
 }
 
 export async function GET(req: NextRequest) {
+  const authError = requireAdminAuth(req);
+  if (authError) return authError;
+
   try {
     const sp = req.nextUrl.searchParams;
     const q = sp.get("q")?.trim() ?? "";
@@ -23,7 +26,8 @@ export async function GET(req: NextRequest) {
       return errorResponse(
         400,
         "invalid_query",
-        "Query parameter 'q' is required"
+        "Query parameter 'q' is required",
+        ADMIN_CORS_HEADERS
       );
     }
 
@@ -38,7 +42,7 @@ export async function GET(req: NextRequest) {
       const albums = await searchAlbums({ query: q, limit });
       return jsonResponse(
         { tracks: [], albums },
-        { status: 200, cacheControl: CACHE_CONTROL.catalog }
+        { status: 200, cacheControl: "no-store", headers: ADMIN_CORS_HEADERS }
       );
     }
 
@@ -49,14 +53,14 @@ export async function GET(req: NextRequest) {
       ]);
       return jsonResponse(
         { tracks, albums },
-        { status: 200, cacheControl: CACHE_CONTROL.catalog }
+        { status: 200, cacheControl: "no-store", headers: ADMIN_CORS_HEADERS }
       );
     }
 
     const tracks = await searchTracks({ query: q, limit });
     return jsonResponse(
       { tracks },
-      { status: 200, cacheControl: CACHE_CONTROL.catalog }
+      { status: 200, cacheControl: "no-store", headers: ADMIN_CORS_HEADERS }
     );
   } catch (err) {
     return handleRouteError(err);

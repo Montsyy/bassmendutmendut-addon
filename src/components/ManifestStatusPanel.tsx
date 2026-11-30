@@ -1,141 +1,46 @@
 "use client";
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import {
   IconAlertCircle,
   IconCheck,
   IconCopy,
   IconExternalLink,
+  IconLink,
+  IconLock,
   IconRefresh,
 } from "./icons";
-import type { StatusResponse } from "./types";
+import type { AdminManifestResponse } from "./types";
 
-interface StatusBadgeStyle {
-  label: string;
-  classes: string;
-  dotClass: string;
+interface ManifestStatusPanelProps {
+  manifest: AdminManifestResponse | null;
+  loading: boolean;
+  error: string | null;
+  onRefresh: () => void;
 }
 
-function getStatusBadge(
-  statusData: StatusResponse | null,
-  loading: boolean,
-  error: string | null
-): StatusBadgeStyle {
-  if (loading && !statusData) {
-    return {
-      label: "Checking",
-      classes:
-        "bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-hairline)]",
-      dotClass: "bg-zinc-400",
-    };
-  }
-  if (error || !statusData) {
-    return {
-      label: "Offline",
-      classes:
-        "bg-[var(--status-err-bg)] text-[var(--status-err-text)] border-[var(--status-err-border)]",
-      dotClass: "bg-red-600",
-    };
-  }
-  if (statusData.status === "operational") {
-    return {
-      label: "Operational",
-      classes:
-        "bg-[var(--status-ok-bg)] text-[var(--status-ok-text)] border-[var(--status-ok-border)]",
-      dotClass: "bg-emerald-600",
-    };
-  }
-  if (statusData.status === "degraded") {
-    return {
-      label: "Degraded",
-      classes:
-        "bg-[var(--status-warn-bg)] text-[var(--status-warn-text)] border-[var(--status-warn-border)]",
-      dotClass: "bg-amber-600",
-    };
-  }
-  return {
-    label: "Unconfigured",
-    classes:
-      "bg-[var(--status-warn-bg)] text-[var(--status-warn-text)] border-[var(--status-warn-border)]",
-    dotClass: "bg-amber-600",
-  };
-}
+type CopyTarget = "base" | "manifest" | null;
 
-const subscribeEmpty = () => () => {};
-const getClientOrigin = () => window.location.origin;
-const getServerOrigin = () => "";
+export function ManifestStatusPanel({
+  manifest,
+  loading,
+  error,
+  onRefresh,
+}: ManifestStatusPanelProps) {
+  const [copiedTarget, setCopiedTarget] = useState<CopyTarget>(null);
 
-export function ManifestStatusPanel() {
-  const runtimeOrigin = useSyncExternalStore(
-    subscribeEmpty,
-    getClientOrigin,
-    getServerOrigin
-  );
-  const [statusData, setStatusData] = useState<StatusResponse | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState<boolean>(false);
-
-  const loadStatus = useCallback(async () => {
-    const res = await fetch("/api/status", { cache: "no-store" });
-    if (!res.ok) {
-      throw new Error(`Status check failed (${res.status})`);
-    }
-    return (await res.json()) as StatusResponse;
-  }, []);
-
-  const handleRefresh = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const handleCopy = async (target: "base" | "manifest", value: string) => {
+    if (!value) return;
     try {
-      const data = await loadStatus();
-      setStatusData(data);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Unable to load addon status"
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [loadStatus]);
-
-  useEffect(() => {
-    let cancelled = false;
-    loadStatus()
-      .then((data) => {
-        if (!cancelled) {
-          setStatusData(data);
-          setError(null);
-          setLoading(false);
-        }
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setError(
-            err instanceof Error ? err.message : "Unable to load addon status"
-          );
-          setLoading(false);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [loadStatus]);
-
-  const effectiveOrigin = runtimeOrigin || statusData?.origin || "";
-  const manifestUrl = effectiveOrigin
-    ? `${effectiveOrigin}/manifest.json`
-    : "/manifest.json";
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(manifestUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      await navigator.clipboard.writeText(value);
+      setCopiedTarget(target);
+      setTimeout(() => {
+        setCopiedTarget((prev) => (prev === target ? null : prev));
+      }, 2000);
     } catch {
-      const input = document.getElementById(
-        "manifest-url-field"
-      ) as HTMLInputElement | null;
+      const inputId =
+        target === "base" ? "admin-base-url-field" : "admin-manifest-url-field";
+      const input = document.getElementById(inputId) as HTMLInputElement | null;
       if (input) {
         input.focus();
         input.select();
@@ -143,186 +48,178 @@ export function ManifestStatusPanel() {
     }
   };
 
-  const badge = getStatusBadge(statusData, loading, error);
-  const addonName = statusData?.addon?.name || "bassnyamendutmendut";
-  const addonVersion = statusData?.addon?.version || "1.0.0";
+  const baseUrl = manifest?.baseUrl ?? "";
+  const manifestUrl = manifest?.manifestUrl ?? "";
+  const versionLabel = manifest?.version ? `v${manifest.version}` : "v2.4.1";
 
   return (
     <section
-      aria-labelledby="status-panel-heading"
+      aria-labelledby="admin-manifest-heading"
       className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6"
     >
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-hairline)] pb-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2.5">
+            <IconLink className="h-4 w-4 text-emerald-400" />
             <h2
-              id="status-panel-heading"
+              id="admin-manifest-heading"
               className="text-base font-semibold tracking-tight text-[var(--text-primary)]"
             >
-              {addonName}
+              Private BitChord Manifest
             </h2>
-            <span className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-xs text-[var(--text-secondary)]">
-              v{addonVersion}
+            <span className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--text-secondary)]">
+              {versionLabel}
             </span>
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${badge.classes}`}
-            >
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${badge.dotClass}`}
-                aria-hidden="true"
-              />
-              {badge.label}
+            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--status-ok-border)] bg-[var(--status-ok-bg)] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[var(--status-ok-text)]">
+              <IconLock className="h-3 w-3" />
+              <span>Admin-Only</span>
             </span>
+            {manifest && (
+              <span className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-muted)]">
+                {manifest.keySource === "env"
+                  ? "ADMIN_MANIFEST_KEY"
+                  : "Derived Key"}
+              </span>
+            )}
           </div>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Runtime BitChord manifest and Tidal account pool health
+          <p className="mt-1 text-xs text-[var(--text-secondary)]">
+            Use this private tokenized URL in BitChord via Settings &gt; Sources
+            &gt; Add Source. Unauthenticated root manifest and stream routes
+            return 403 Forbidden.
           </p>
         </div>
 
         <button
           type="button"
-          onClick={() => void handleRefresh()}
+          onClick={onRefresh}
           disabled={loading}
-          aria-label="Refresh API status"
-          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2 text-sm font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-60"
+          aria-label="Refresh admin manifest URL"
+          className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--accent-solid)] disabled:cursor-not-allowed disabled:opacity-60"
         >
           <IconRefresh
-            className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
+            className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
           />
-          <span>Refresh</span>
+          <span>{loading ? "Loading..." : "Refresh URL"}</span>
         </button>
       </div>
 
       {error && (
         <div
           role="alert"
-          className="mt-4 flex items-start gap-2.5 rounded-lg border border-[var(--status-err-border)] bg-[var(--status-err-bg)] px-3.5 py-3 text-sm text-[var(--status-err-text)]"
+          className="mt-4 flex items-start gap-2.5 rounded-lg border border-[var(--status-err-border)] bg-[var(--status-err-bg)] px-3.5 py-3 text-xs text-[var(--status-err-text)]"
         >
           <IconAlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
-      {statusData && statusData.status === "unconfigured" && (
-        <div
-          role="status"
-          className="mt-4 flex items-start gap-2.5 rounded-lg border border-[var(--status-warn-border)] bg-[var(--status-warn-bg)] px-3.5 py-3 text-sm text-[var(--status-warn-text)]"
-        >
-          <IconAlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>
-            No Tidal accounts configured. Add{" "}
-            <code className="font-mono text-xs font-semibold">
-              TIDAL_ACCOUNTS
-            </code>{" "}
-            or{" "}
-            <code className="font-mono text-xs font-semibold">
-              TIDAL_ACCOUNT_1
-            </code>{" "}
-            in environment variables to enable search and streaming.
-          </span>
-        </div>
-      )}
-
-      <div className="mt-5 grid gap-4 sm:grid-cols-3">
-        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-4 py-3">
-          <div className="text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]">
-            Active Tidal Accounts
-          </div>
-          <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-[var(--text-primary)]">
-            {statusData
-              ? `${statusData.accounts.healthy} / ${statusData.accounts.configured}`
-              : "--"}
-          </div>
-          {statusData && statusData.accounts.inCooldown > 0 && (
-            <div className="mt-0.5 text-xs text-[var(--status-warn-text)]">
-              {statusData.accounts.inCooldown} in cooldown
+      <div className="mt-5 grid gap-4 lg:grid-cols-2">
+        {/* Private Manifest URL */}
+        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5">
+          <label
+            htmlFor="admin-manifest-url-field"
+            className="block text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]"
+          >
+            Admin Manifest URL
+          </label>
+          <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
+            <input
+              id="admin-manifest-url-field"
+              type="text"
+              readOnly
+              value={
+                manifestUrl ||
+                (loading ? "Loading private manifest URL..." : "Unavailable")
+              }
+              onFocus={(e) => e.currentTarget.select()}
+              aria-label="Admin Manifest URL"
+              className="min-h-[40px] w-full min-w-0 flex-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 font-mono text-xs text-[var(--text-primary)] focus:outline-none"
+            />
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleCopy("manifest", manifestUrl)}
+                disabled={!manifestUrl}
+                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg bg-[var(--accent-solid)] px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-[var(--accent-hover)] disabled:opacity-50"
+              >
+                {copiedTarget === "manifest" ? (
+                  <>
+                    <IconCheck className="h-3.5 w-3.5 text-emerald-400" />
+                    <span>Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <IconCopy className="h-3.5 w-3.5" />
+                    <span>Copy</span>
+                  </>
+                )}
+              </button>
+              {manifestUrl && (
+                <a
+                  href={manifestUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label="Open private manifest JSON"
+                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-page)]"
+                >
+                  <span>JSON</span>
+                  <IconExternalLink className="h-3.5 w-3.5" />
+                </a>
+              )}
             </div>
-          )}
-        </div>
-
-        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-4 py-3">
-          <div className="text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]">
-            Token Cache
-          </div>
-          <div className="mt-1 font-mono text-lg font-semibold text-[var(--text-primary)]">
-            {statusData ? statusData.cacheBackend : "--"}
-          </div>
-          <div className="mt-0.5 text-xs text-[var(--text-secondary)]">
-            Zero-proxy audio delivery
           </div>
         </div>
 
-        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-4 py-3">
-          <div className="text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]">
-            Protocol
-          </div>
-          <div className="mt-1 font-mono text-lg font-semibold text-[var(--text-primary)]">
-            BitChord v1
-          </div>
-          <div className="mt-0.5 text-xs text-[var(--text-secondary)]">
-            BTS and MPEG-DASH MPD
-          </div>
-        </div>
-      </div>
-
-      <div className="mt-5">
-        <label
-          htmlFor="manifest-url-field"
-          className="block text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]"
-        >
-          Dynamic Manifest URL
-        </label>
-        <div className="mt-2 flex flex-col gap-2.5 sm:flex-row sm:items-stretch">
-          <input
-            id="manifest-url-field"
-            type="text"
-            readOnly
-            value={manifestUrl}
-            aria-label="Dynamic manifest URL"
-            onFocus={(e) => e.currentTarget.select()}
-            className="min-h-[44px] w-full min-w-0 flex-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3.5 py-2 font-mono text-sm text-[var(--text-primary)]"
-          />
-
-          <div className="flex flex-wrap gap-2">
+        {/* Private Base URL */}
+        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5">
+          <label
+            htmlFor="admin-base-url-field"
+            className="block text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]"
+          >
+            Admin Base URL
+          </label>
+          <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
+            <input
+              id="admin-base-url-field"
+              type="text"
+              readOnly
+              value={
+                baseUrl ||
+                (loading ? "Loading private base URL..." : "Unavailable")
+              }
+              onFocus={(e) => e.currentTarget.select()}
+              aria-label="Admin Base URL"
+              className="min-h-[40px] w-full min-w-0 flex-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 font-mono text-xs text-[var(--text-primary)] focus:outline-none"
+            />
             <button
               type="button"
-              onClick={() => void handleCopy()}
-              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--accent-solid)] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--accent-hover)] sm:flex-initial"
+              onClick={() => void handleCopy("base", baseUrl)}
+              disabled={!baseUrl}
+              className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[var(--accent-solid)] px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-[var(--accent-hover)] disabled:opacity-50"
             >
-              {copied ? (
+              {copiedTarget === "base" ? (
                 <>
-                  <IconCheck className="h-4 w-4" />
+                  <IconCheck className="h-3.5 w-3.5 text-emerald-400" />
                   <span>Copied</span>
                 </>
               ) : (
                 <>
-                  <IconCopy className="h-4 w-4" />
-                  <span>Copy Manifest URL</span>
+                  <IconCopy className="h-3.5 w-3.5" />
+                  <span>Copy</span>
                 </>
               )}
             </button>
-
-            <a
-              href="/manifest.json"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
-            >
-              <span>Open JSON</span>
-              <IconExternalLink className="h-4 w-4" />
-            </a>
           </div>
         </div>
-        <div className="mt-2 flex items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
-          <span>
-            Add to BitChord via Settings &gt; Sources &gt; Add Source and paste
-            the URL above.
-          </span>
-          <span aria-live="polite" className="sr-only">
-            {copied ? "Manifest URL copied to clipboard." : ""}
-          </span>
-        </div>
       </div>
+
+      <span aria-live="polite" className="sr-only">
+        {copiedTarget === "base"
+          ? "Admin Base URL copied to clipboard."
+          : copiedTarget === "manifest"
+            ? "Admin Manifest URL copied to clipboard."
+            : ""}
+      </span>
     </section>
   );
 }

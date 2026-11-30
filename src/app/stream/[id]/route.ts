@@ -1,13 +1,8 @@
-import { NextRequest } from "next/server";
+import { optionsResponse } from "@/lib/http";
 import {
-  CACHE_CONTROL,
-  handleRouteError,
-  headResponse,
-  jsonResponse,
-  optionsResponse,
-} from "@/lib/http";
-import { getBaseUrl } from "@/lib/origin";
-import { resolveStream } from "@/lib/tidal-client";
+  privateAddonForbiddenHeadResponse,
+  privateAddonForbiddenResponse,
+} from "@/lib/manifest-auth";
 
 export const runtime = "nodejs";
 
@@ -16,34 +11,9 @@ export async function OPTIONS() {
 }
 
 export async function HEAD() {
-  return headResponse({
-    cacheControl: CACHE_CONTROL.stream,
-  });
+  return privateAddonForbiddenHeadResponse();
 }
 
-export async function GET(
-  req: NextRequest,
-  context: { params: Promise<{ id: string }> }
-) {
-  try {
-    const { id } = await context.params;
-    const sp = req.nextUrl.searchParams;
-    const quality = sp.get("quality");
-    const atmos = sp.get("atmos");
-    const baseUrl = getBaseUrl(req);
-
-    const stream = await resolveStream({
-      id,
-      baseUrl,
-      quality,
-      atmos,
-    });
-
-    return jsonResponse(stream, {
-      status: 200,
-      cacheControl: CACHE_CONTROL.stream,
-    });
-  } catch (err) {
-    return handleRouteError(err);
-  }
+export async function GET() {
+  return privateAddonForbiddenResponse();
 }
