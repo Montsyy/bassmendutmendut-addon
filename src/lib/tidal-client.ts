@@ -1,4 +1,11 @@
 import {
+  buildSearchQueries,
+  extractArtistCandidates,
+  extractTitleCandidates,
+  normalizeMatchText,
+  scoreTrackForRanking,
+} from "@/lib/search-matching";
+import {
   TidalPoolError,
   TidalRequestContext,
   withTidalFailover,
@@ -538,61 +545,63 @@ async function tidalGet<T>(
   );
 }
 
-function normalizeMatchText(value: string): string {
-  return value
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s]/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+const MAX_FALLBACK_QUERIES = 4;
+const STRONG_MATCH_SCORE = 140;
+
+async function fetchTrackSearch(
+  query: string,
+  limit: number
+): Promise<NormalizedTrack[]> {
+  const data = await tidalGet<{ items?: RawTidalTrack[] }>("/search/tracks", {
+    query,
+    limit,
+  });
+
+  return (data.items ?? [])
+    .map(normalizeTrack)
+    .filter((t) => t.id.length > 0 && t.title.length > 0);
 }
 
-const VARIANT_KEYWORDS = [
-  "live",
-  "remix",
-  "instrumental",
-  "karaoke",
-  "acapella",
-  "a cappella",
-  "radio edit",
-  "sped up",
-  "slowed",
-];
+async function fetchArtistTopTracksFallback(
+  artistName: string
+): Promise<NormalizedTrack[]> {
+  const artistSearch = await tidalGet<{
+    items?: Array<{ id?: number | string; name?: string }>;
+  }>("/search/artists", {
+    query: artistName,
+    limit: 5,
+  }).catch(() => ({ items: [] }));
 
-function scoreTrackForRanking(
-  track: NormalizedTrack,
-  targetTitle?: string,
-  targetArtist?: string
-): number {
-  let score = 0;
-  const trackTitleNorm = normalizeMatchText(track.title);
-  const trackArtistNorm = normalizeMatchText(track.artist);
+  const targetNorm = normalizeMatchText(artistName);
+  const candidates = (artistSearch.items ?? []).filter(
+    (a) => a.id !== undefined && a.name
+  );
+  if (candidates.length === 0) return [];
 
-  if (targetTitle) {
-    const tNorm = normalizeMatchText(targetTitle);
-    if (trackTitleNorm === tNorm) score += 100;
-    else if (trackTitleNorm.startsWith(tNorm)) score += 60;
-    else if (trackTitleNorm.includes(tNorm)) score += 30;
+  const matched =
+    candidates.find((a) => normalizeMatchText(a.name ?? "") === targetNorm) ??
+    candidates[0];
+  const artistId = String(matched.id);
 
-    for (const kw of VARIANT_KEYWORDS) {
-      if (trackTitleNorm.includes(kw) && !tNorm.includes(kw)) {
-        score -= 40;
-      }
+  const topRes = await tidalGet<{ items?: RawTidalTrack[] }>(
+    `/artists/${artistId}/toptracks`,
+    { limit: 50 }
+  ).catch(() => ({ items: [] }));
+
+  return (topRes.items ?? [])
+    .map(normalizeTrack)
+    .filter((t) => t.id.length > 0 && t.title.length > 0);
+}
+
+function mergeTracksById(
+  target: Map<string, NormalizedTrack>,
+  incoming: NormalizedTrack[]
+): void {
+  for (const track of incoming) {
+    if (!target.has(track.id)) {
+      target.set(track.id, track);
     }
   }
-
-  if (targetArtist) {
-    const aNorm = normalizeMatchText(targetArtist);
-    if (
-      track.artists.some((a) => normalizeMatchText(a) === aNorm) ||
-      trackArtistNorm === aNorm
-    ) {
-      score += 80;
-    } else if (trackArtistNorm.includes(aNorm)) {
-      score += 40;
-    }
-  }
-
-  return score;
 }
 
 export async function searchTracks(options: {
@@ -600,29 +609,72 @@ export async function searchTracks(options: {
   limit?: number;
   title?: string;
   artist?: string;
+  durationSec?: number;
 }): Promise<NormalizedTrack[]> {
   const limit = Math.min(50, Math.max(1, options.limit ?? 25));
-  const data = await tidalGet<{ items?: RawTidalTrack[] }>("/search/tracks", {
+  const queries = buildSearchQueries({
     query: options.query,
-    limit,
-  });
+    title: options.title,
+    artist: options.artist,
+  }).slice(0, MAX_FALLBACK_QUERIES);
 
-  const tracks = (data.items ?? [])
-    .map(normalizeTrack)
-    .filter((t) => t.id.length > 0 && t.title.length > 0);
+  const hasStructuredTarget = Boolean(options.title || options.artist);
+  const matchContext = {
+    title: options.title ? extractTitleCandidates(options.title) : undefined,
+    artist: options.artist ? extractArtistCandidates(options.artist) : undefined,
+    durationSec: options.durationSec,
+  };
 
-  if (options.title || options.artist) {
+  const merged = new Map<string, NormalizedTrack>();
+  let bestScore = -Infinity;
+
+  for (const q of queries) {
+    const batch = await fetchTrackSearch(q, limit);
+    mergeTracksById(merged, batch);
+
+    if (!hasStructuredTarget) {
+      if (merged.size > 0) {
+        return Array.from(merged.values()).slice(0, limit);
+      }
+      continue;
+    }
+
+    for (const track of batch) {
+      const s = scoreTrackForRanking(track, matchContext);
+      if (s > bestScore) bestScore = s;
+    }
+
+    if (bestScore >= STRONG_MATCH_SCORE) {
+      break;
+    }
+  }
+
+  // Stage 5: Artist top-tracks fallback when track search yields nothing or weak matches
+  if (
+    hasStructuredTarget &&
+    matchContext.artist?.primary &&
+    (merged.size === 0 || bestScore < 80)
+  ) {
+    const topTracks = await fetchArtistTopTracksFallback(
+      matchContext.artist.primary
+    );
+    mergeTracksById(merged, topTracks);
+  }
+
+  const tracks = Array.from(merged.values());
+  if (hasStructuredTarget) {
     return tracks
       .map((track, idx) => ({
         track,
         idx,
-        score: scoreTrackForRanking(track, options.title, options.artist),
+        score: scoreTrackForRanking(track, matchContext),
       }))
       .sort((a, b) => b.score - a.score || a.idx - b.idx)
+      .slice(0, limit)
       .map((entry) => entry.track);
   }
 
-  return tracks;
+  return tracks.slice(0, limit);
 }
 
 export async function searchAlbums(options: {

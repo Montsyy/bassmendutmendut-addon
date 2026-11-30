@@ -54,6 +54,14 @@ export async function GET(
 
     const title = sp.get("title")?.trim() || undefined;
     const artist = sp.get("artist")?.trim() || undefined;
+    const durationParam = sp.get("duration");
+    const parsedDuration = durationParam
+      ? Number.parseFloat(durationParam)
+      : NaN;
+    const durationSec =
+      Number.isFinite(parsedDuration) && parsedDuration > 0
+        ? parsedDuration
+        : undefined;
     const limitParam = sp.get("limit");
     const parsedLimit = limitParam ? Number.parseInt(limitParam, 10) : 25;
     const limit = Number.isFinite(parsedLimit) ? parsedLimit : 25;
@@ -63,6 +71,7 @@ export async function GET(
       limit,
       title,
       artist,
+      durationSec,
     });
 
     return jsonResponse(

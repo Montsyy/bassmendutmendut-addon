@@ -13,7 +13,7 @@ export default function AdminPage() {
                 bassnyamendutmendut / admin
               </h1>
               <span className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--text-secondary)]">
-                v2.4.1
+                v4.2.0
               </span>
               <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[var(--text-secondary)]">
                 <IconLock className="h-3 w-3 text-[var(--text-muted)]" />

@@ -1,8 +1,8 @@
-# bassnyamendutmendut (v2.4.1)
+# bassnyamendutmendut (v4.2.0)
 
 A **Private Admin-Only** BitChord addon and read-only public health dashboard for Tidal catalog resolution, multi-account pool telemetry, zero-proxy direct CDN audio streaming, and direct client-side FLAC download with embedded tags, designed for Vercel deployment.
 
-## Architecture Overview (V2.4.1 Private Admin-Only)
+## Architecture Overview (V4.2.0 Private Admin-Only)
 
 1. **Read-Only Public Health Dashboard (`/`)**
    The public landing page displays anonymized system health (`Operational` / `Degraded` / `Offline`), overview metrics (Healthy Accounts, Average Latency, Routing Strategy, Stream Mode), the interactive Multi-Account Tidal Pipeline diagram, and anonymized account pool telemetry (`Pool #1`, `Pool #2`, `countryCode`, tier, latency) via `GET /api/public/status`. No manifest URLs, search/player/download controls, or `ADMIN_MANIFEST_KEY` secrets are exposed publicly.
@@ -21,7 +21,10 @@ A **Private Admin-Only** BitChord addon and read-only public health dashboard fo
 4. **Zero-Proxy Audio Delivery & Multi-Account Failover**
    Audio bytes never pass through Vercel Serverless Functions. Configured Tidal accounts rotate in round-robin order with an in-memory OAuth `access_token` cache (and optional Upstash Redis or Vercel KV token cache). On HTTP 401, 403, 429, geo-restrictions, or request timeout, the pool fails over automatically to the next healthy account.
 
-5. **Singapore Edge Region (`sin1`)**
+5. **Multi-Stage Smart Track Search & Bilingual Matching (`v4.2.0`)**
+   Incoming YouTube Music / BitChord queries are normalized (NFKC, noise-tag stripping, `feat.` extraction, bilingual `Japanese - English` / `Japanese (English)` splitting, and `X from Y` artist parsing) in `src/lib/search-matching.ts`, with multi-stage `/search/tracks` fallback, artist top-tracks fallback, duration-aware ranking, and variant penalties (`off vocal`, `tv size`, `live`, `karaoke`, etc.).
+
+6. **Singapore Edge Region (`sin1`)**
    Configured in `vercel.json` with `sin1` deployment and `GET, OPTIONS` CORS headers for BitChord client access.
 
 ## Endpoints
@@ -33,7 +36,7 @@ A **Private Admin-Only** BitChord addon and read-only public health dashboard fo
 ### Private BitChord Protocol Routes (`/u/<ADMIN_MANIFEST_KEY>/...`)
 
 - `GET /u/<ADMIN_MANIFEST_KEY>/manifest.json`: Dynamic runtime addon manifest (`origin` and `homepage` scoped to `<origin>/u/<ADMIN_MANIFEST_KEY>`).
-- `GET /u/<ADMIN_MANIFEST_KEY>/search?q=...&quality=max`: BitChord track search.
+- `GET /u/<ADMIN_MANIFEST_KEY>/search?q=...&quality=max`: BitChord track search (supports optional `title`, `artist`, `duration`, and `limit` query params for smart ranking & multi-stage fallback).
 - `GET /u/<ADMIN_MANIFEST_KEY>/stream/[id]?quality=max`: Direct Tidal CDN stream URL (BTS) or `<origin>/u/<ADMIN_MANIFEST_KEY>/dash/[id].mpd` reference (MPEG-DASH).
 - `GET /u/<ADMIN_MANIFEST_KEY>/dash/[id].mpd?quality=HI_RES_LOSSLESS`: Stateless MPEG-DASH MPD XML pointing directly to Tidal CDN segments.
 
@@ -130,3 +133,8 @@ To share refreshed Tidal OAuth access tokens across serverless instances:
 4. Optionally add `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` (or Vercel KV) and `VERCEL_TOKEN` / `VERCEL_PROJECT_ID` for automatic account syncing.
 5. Deploy. Vercel builds the Next.js App Router application in region `sin1`.
 6. Open `https://<your-domain>` to verify the read-only public health dashboard, then log in at `https://<your-domain>/admin` to copy `<origin>/u/<ADMIN_MANIFEST_KEY>/manifest.json` into BitChord.
+
+### Post-Deploy Verification & Rollback
+
+- **Verify health:** `curl -sS https://<your-domain>/api/public/status` should return `"version": "4.2.0"` and `"status": "operational"` (or `"degraded"` if an account needs refresh).
+- **Rollback (Vercel CLI):** Run `npx vercel rollback <previous-deployment-url>` or promote a previous production deployment in the Vercel Dashboard under **Deployments**.
