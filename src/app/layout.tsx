@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "bassnyamendutmendut v2.0 - Tidal BitChord Addon",
+  title: "bassnyamendutmendut v2.4 - Tidal BitChord Addon",
   description:
     "Zero-proxy Tidal Hi-Res and Lossless BitChord addon with multi-account round-robin failover, public health telemetry, and direct CDN streaming.",
 };

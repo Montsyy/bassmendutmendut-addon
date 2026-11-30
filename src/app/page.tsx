@@ -164,7 +164,7 @@ export default function HomePage() {
               bassnyamendutmendut
             </h1>
             <span className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--text-secondary)]">
-              v2.0
+              v2.4
             </span>
             <span
               className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium ${statusBadge.badgeClass}`}

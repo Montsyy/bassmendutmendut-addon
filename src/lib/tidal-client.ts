@@ -1,5 +1,4 @@
 import {
-  TidalFailoverOptions,
   TidalPoolError,
   TidalRequestContext,
   withTidalFailover,
@@ -512,8 +511,7 @@ export function normalizeAlbum(
 
 async function tidalGet<T>(
   path: string,
-  params?: Record<string, string | number | undefined>,
-  options?: TidalFailoverOptions
+  params?: Record<string, string | number | undefined>
 ): Promise<T> {
   return withTidalFailover<T>(
     async (ctx: TidalRequestContext) => {
@@ -536,8 +534,7 @@ async function tidalGet<T>(
         cache: "no-store",
       });
     },
-    async (res) => (await res.json()) as T,
-    options
+    async (res) => (await res.json()) as T
   );
 }
 
@@ -603,21 +600,12 @@ export async function searchTracks(options: {
   limit?: number;
   title?: string;
   artist?: string;
-  preferCountry?: string;
-  signal?: AbortSignal;
 }): Promise<NormalizedTrack[]> {
   const limit = Math.min(50, Math.max(1, options.limit ?? 25));
-  const data = await tidalGet<{ items?: RawTidalTrack[] }>(
-    "/search/tracks",
-    {
-      query: options.query,
-      limit,
-    },
-    {
-      preferCountry: options.preferCountry,
-      signal: options.signal,
-    }
-  );
+  const data = await tidalGet<{ items?: RawTidalTrack[] }>("/search/tracks", {
+    query: options.query,
+    limit,
+  });
 
   const tracks = (data.items ?? [])
     .map(normalizeTrack)
@@ -637,110 +625,15 @@ export async function searchTracks(options: {
   return tracks;
 }
 
-export async function searchTracksByIsrc(options: {
-  isrc: string;
-  limit?: number;
-  preferCountry?: string;
-  signal?: AbortSignal;
-}): Promise<NormalizedTrack[]> {
-  const cleanIsrc = options.isrc.trim().toUpperCase();
-  if (!cleanIsrc) return [];
-  const limit = Math.min(50, Math.max(1, options.limit ?? 10));
-  const data = await tidalGet<{ items?: RawTidalTrack[] }>(
-    "/tracks",
-    {
-      isrc: cleanIsrc,
-      limit,
-    },
-    {
-      preferCountry: options.preferCountry,
-      signal: options.signal,
-    }
-  );
-
-  return (data.items ?? [])
-    .map(normalizeTrack)
-    .filter((t) => t.id.length > 0 && t.title.length > 0);
-}
-
-export async function searchArtists(options: {
-  query: string;
-  limit?: number;
-  preferCountry?: string;
-  signal?: AbortSignal;
-}): Promise<NormalizedArtist[]> {
-  const limit = Math.min(25, Math.max(1, options.limit ?? 10));
-  const data = await tidalGet<{
-    items?: Array<{
-      id?: number | string;
-      name?: string;
-      picture?: string | null;
-      popularity?: number;
-      artistTypes?: string[];
-    }>;
-  }>(
-    "/search/artists",
-    {
-      query: options.query,
-      limit,
-    },
-    {
-      preferCountry: options.preferCountry,
-      signal: options.signal,
-    }
-  );
-
-  return (data.items ?? [])
-    .filter((item) => item.id !== undefined && Boolean(item.name?.trim()))
-    .map((item) => ({
-      id: String(item.id),
-      name: item.name!.trim(),
-      picture: deriveArtistPicture(item.picture),
-      popularity: typeof item.popularity === "number" ? item.popularity : null,
-      artistTypes: Array.isArray(item.artistTypes) ? item.artistTypes : [],
-    }));
-}
-
-export async function getArtistTopTracks(options: {
-  artistId: string;
-  limit?: number;
-  preferCountry?: string;
-  signal?: AbortSignal;
-}): Promise<NormalizedTrack[]> {
-  const cleanId = assertNumericId(options.artistId);
-  const limit = Math.min(100, Math.max(1, options.limit ?? 50));
-  const data = await tidalGet<{ items?: RawTidalTrack[] }>(
-    `/artists/${cleanId}/toptracks`,
-    { limit },
-    {
-      preferCountry: options.preferCountry,
-      signal: options.signal,
-    }
-  );
-
-  return (data.items ?? [])
-    .map(normalizeTrack)
-    .filter((t) => t.id.length > 0 && t.title.length > 0);
-}
-
 export async function searchAlbums(options: {
   query: string;
   limit?: number;
-  preferCountry?: string;
-  signal?: AbortSignal;
 }): Promise<NormalizedAlbum[]> {
   const limit = Math.min(50, Math.max(1, options.limit ?? 20));
-  const data = await tidalGet<{ items?: RawTidalAlbum[] }>(
-    "/search/albums",
-    {
-      query: options.query,
-      limit,
-    },
-    {
-      preferCountry: options.preferCountry,
-      signal: options.signal,
-    }
-  );
+  const data = await tidalGet<{ items?: RawTidalAlbum[] }>("/search/albums", {
+    query: options.query,
+    limit,
+  });
 
   return (data.items ?? [])
     .map((item) => normalizeAlbum(item))

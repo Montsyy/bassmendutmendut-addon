@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
       addon: {
         id: "tech.mendut.bassnyamendutmendut",
         name: "bassnyamendutmendut",
-        version: "2.2.1",
+        version: "2.4.0",
       },
       origin,
       manifestUrl: `${origin}/manifest.json`,
