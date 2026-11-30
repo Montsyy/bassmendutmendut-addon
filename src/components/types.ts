@@ -109,3 +109,50 @@ export interface ApiErrorPayload {
   code?: string;
   message?: string;
 }
+
+export type PublicSystemStatus = "operational" | "degraded" | "offline";
+
+export type AccountProbeStatus =
+  | "healthy"
+  | "rate_limited"
+  | "expired"
+  | "error"
+  | "timeout";
+
+export interface PublicAccountHealth {
+  slot: string;
+  countryCode: string;
+  status: AccountProbeStatus;
+  latencyMs: number;
+  tier: string | null;
+  detail: string;
+}
+
+export interface PublicStatusResponse {
+  version: "2.0.0" | string;
+  system: {
+    status: PublicSystemStatus;
+    region: string;
+    mode: string;
+    failoverEnabled: boolean;
+    checkedAt: string;
+  };
+  summary: {
+    totalAccounts: number;
+    healthyCount: number;
+    rateLimitedCount: number;
+    expiredCount: number;
+    errorCount: number;
+    avgLatencyMs: number;
+  };
+  pipeline: {
+    strategy: string;
+    timeoutMs: number;
+    activeSlotIndex: number | null;
+    healthySlots: string[];
+    bypassedSlots: string[];
+    activeSlotsCount: number;
+    bypassedSlotsCount: number;
+  };
+  accounts: PublicAccountHealth[];
+}

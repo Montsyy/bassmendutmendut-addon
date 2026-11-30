@@ -1,25 +1,26 @@
 @import "tailwindcss";
 
 :root {
-  --bg-page: #f7f7f5;
-  --bg-surface: #ffffff;
-  --bg-subtle: #f1f1ee;
-  --border-hairline: #e4e4e0;
-  --border-strong: #d0d0ca;
-  --text-primary: #141413;
-  --text-secondary: #52524e;
-  --text-muted: #6f6f6a;
-  --accent-solid: #18181b;
-  --accent-hover: #27272a;
-  --status-ok-bg: #ecfdf5;
-  --status-ok-text: #065f46;
-  --status-ok-border: #a7f3d0;
-  --status-warn-bg: #fffbeb;
-  --status-warn-text: #92400e;
-  --status-warn-border: #fde68a;
-  --status-err-bg: #fef2f2;
-  --status-err-text: #991b1b;
-  --status-err-border: #fecaca;
+  color-scheme: dark;
+  --bg-page: #09090b;
+  --bg-surface: #141417;
+  --bg-subtle: #0e0e11;
+  --border-hairline: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  --text-primary: #fafafa;
+  --text-secondary: #b2b2bc;
+  --text-muted: #8e8e98;
+  --accent-solid: #27272a;
+  --accent-hover: #3f3f46;
+  --status-ok-bg: rgba(16, 185, 129, 0.12);
+  --status-ok-text: #34d399;
+  --status-ok-border: rgba(52, 211, 153, 0.28);
+  --status-warn-bg: rgba(245, 158, 11, 0.12);
+  --status-warn-text: #fbbf24;
+  --status-warn-border: rgba(251, 191, 36, 0.28);
+  --status-err-bg: rgba(244, 63, 94, 0.12);
+  --status-err-text: #fb7185;
+  --status-err-border: rgba(251, 113, 133, 0.28);
 }
 
 @layer base {
@@ -57,7 +58,55 @@
   }
 
   :focus-visible {
-    outline: 2px solid #18181b;
+    outline: 2px solid #fafafa;
     outline-offset: 2px;
+  }
+}
+
+.noir-backdrop {
+  background-image: radial-gradient(
+    ellipse 80% 42% at 50% -10%,
+    rgba(255, 255, 255, 0.06),
+    transparent 70%
+  );
+}
+
+.noir-panel {
+  background-color: rgba(20, 20, 23, 0.78);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.06);
+}
+
+@keyframes pipelineFlow {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes pipelineFlowReverse {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: 24;
+  }
+}
+
+.animate-pipeline-flow {
+  animation: pipelineFlow 1.1s linear infinite;
+}
+
+.animate-pipeline-flow-reverse {
+  animation: pipelineFlowReverse 1.2s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pipeline-flow,
+  .animate-pipeline-flow-reverse {
+    animation: none;
   }
 }

@@ -2,9 +2,9 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "bassnyamendutmendut - Tidal BitChord Addon",
+  title: "bassnyamendutmendut v2.0 - Tidal BitChord Addon",
   description:
-    "Zero-proxy Tidal Hi-Res and Lossless BitChord addon with dynamic runtime manifest, multi-account failover, and direct CDN streaming.",
+    "Zero-proxy Tidal Hi-Res and Lossless BitChord addon with multi-account round-robin failover, public health telemetry, and direct CDN streaming.",
 };
 
 export const viewport: Viewport = {
@@ -18,8 +18,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body className="min-h-screen bg-[var(--bg-page)] text-[var(--text-primary)] antialiased">
+    <html lang="en" className="dark">
+      <body className="min-h-screen bg-[var(--bg-page)] text-[var(--text-primary)] antialiased noir-backdrop">
         {children}
       </body>
     </html>
