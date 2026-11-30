@@ -524,14 +524,18 @@ async function refreshOAuthToken(
  */
 export async function probeAccountOAuthToken(
   account: TidalAccountConfig,
-  timeoutMs = 4000
+  timeoutMs = 4000,
+  externalSignal?: AbortSignal
 ): Promise<OAuthProbeResult> {
   const startMs = Date.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const signal = externalSignal
+    ? AbortSignal.any([externalSignal, controller.signal])
+    : controller.signal;
 
   try {
-    const result = await fetchOAuthTokenRaw(account, controller.signal);
+    const result = await fetchOAuthTokenRaw(account, signal);
     const latencyMs = Math.max(0, Date.now() - startMs);
 
     if (result.ok) {
@@ -968,5 +972,307 @@ export function getPoolStatus(): PoolStatusSummary {
     inCooldownCount: statuses.filter((s) => s.inCooldown).length,
     cacheBackend: getRedisConfig() ? "upstash" : "memory",
     accounts: statuses,
+  };
+}
+
+/**
+ * Returns the current round-robin cursor index for pipeline inspection.
+ */
+export function getRoundRobinPointer(): number {
+  return getPoolGlobals().roundRobinIndex;
+}
+
+export type AccountProbeStatus =
+  | "healthy"
+  | "rate_limited"
+  | "expired"
+  | "error"
+  | "timeout";
+
+export interface AccountProbeResult {
+  index: number;
+  id: string;
+  countryCode: string;
+  status: AccountProbeStatus;
+  httpStatus: number | null;
+  retryAfterSeconds?: number;
+  latencyMs: number;
+  tier: string | null;
+  detail: string;
+}
+
+export interface ProbeSummary {
+  total: number;
+  healthy: number;
+  rateLimited: number;
+  expired: number;
+  error: number;
+  checkedAt: string;
+}
+
+const DEFAULT_PROBE_TIMEOUT_MS = 4000;
+const PROBE_TRACK_ID = "251380837";
+
+function normalizeProbeTier(
+  tags: string[],
+  audioQuality?: string
+): string | null {
+  const upperTags = tags.map((t) => t.toUpperCase());
+  if (
+    upperTags.includes("HIRES_LOSSLESS") ||
+    upperTags.includes("HI_RES_LOSSLESS")
+  ) {
+    return "HI_RES_LOSSLESS";
+  }
+  if (upperTags.includes("DOLBY_ATMOS")) {
+    return "DOLBY_ATMOS";
+  }
+  if (upperTags.includes("LOSSLESS")) {
+    return "LOSSLESS";
+  }
+  if (typeof audioQuality === "string" && audioQuality.trim()) {
+    return audioQuality.trim().toUpperCase();
+  }
+  return tags[0]?.trim() || null;
+}
+
+export function buildProbeSummary(results: AccountProbeResult[]): ProbeSummary {
+  let healthy = 0;
+  let rateLimited = 0;
+  let expired = 0;
+  let error = 0;
+
+  for (const r of results) {
+    if (r.status === "healthy") healthy += 1;
+    else if (r.status === "rate_limited") rateLimited += 1;
+    else if (r.status === "expired") expired += 1;
+    else error += 1; // counts both "error" and "timeout"
+  }
+
+  return {
+    total: results.length,
+    healthy,
+    rateLimited,
+    expired,
+    error,
+    checkedAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * Probes a single Tidal account (OAuth refresh + track metadata check) under a
+ * strict AbortController timeout budget. Shared by admin and public health routes.
+ */
+export async function probeAccountHealth(
+  account: TidalAccountConfig,
+  index: number,
+  timeoutMs = DEFAULT_PROBE_TIMEOUT_MS
+): Promise<AccountProbeResult> {
+  const startMs = Date.now();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const oauth = await probeAccountOAuthToken(
+      account,
+      timeoutMs,
+      controller.signal
+    );
+
+    if (!oauth.ok) {
+      return {
+        index,
+        id: account.id,
+        countryCode: account.countryCode,
+        status: oauth.kind,
+        httpStatus: oauth.httpStatus,
+        retryAfterSeconds: oauth.retryAfterSeconds,
+        latencyMs: oauth.latencyMs,
+        tier: null,
+        detail: oauth.detail,
+      };
+    }
+
+    const url = `https://api.tidal.com/v1/tracks/${PROBE_TRACK_ID}?countryCode=${encodeURIComponent(
+      account.countryCode
+    )}`;
+    const res = await fetch(url, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${oauth.accessToken}`,
+        Accept: "application/json",
+      },
+      signal: controller.signal,
+      cache: "no-store",
+    });
+
+    const latencyMs = Math.max(0, Date.now() - startMs);
+
+    if (res.ok) {
+      let detail = "OK";
+      let tier: string | null = null;
+      try {
+        const data = (await res.json()) as {
+          audioQuality?: string;
+          mediaMetadata?: { tags?: string[] };
+        };
+        const tags = Array.isArray(data.mediaMetadata?.tags)
+          ? data.mediaMetadata.tags.filter((t) => typeof t === "string")
+          : [];
+        tier = normalizeProbeTier(tags, data.audioQuality);
+        const rawTierLabel =
+          tags.length > 0
+            ? tags.join(", ")
+            : typeof data.audioQuality === "string" && data.audioQuality
+              ? data.audioQuality
+              : "";
+        if (rawTierLabel) {
+          detail = `OK (${rawTierLabel})`;
+        }
+      } catch {
+        // Ignore JSON parse errors on 200 OK
+      }
+
+      return {
+        index,
+        id: account.id,
+        countryCode: account.countryCode,
+        status: "healthy",
+        httpStatus: res.status,
+        latencyMs,
+        tier,
+        detail,
+      };
+    }
+
+    const bodyText = await res.text().catch(() => "");
+    let apiDetail = `Tidal API HTTP ${res.status}`;
+    if (bodyText) {
+      try {
+        const parsed = JSON.parse(bodyText) as {
+          userMessage?: string;
+          message?: string;
+          subStatus?: number;
+        };
+        const msg = parsed.userMessage || parsed.message;
+        if (typeof msg === "string" && msg.trim()) {
+          apiDetail = parsed.subStatus
+            ? `${msg.trim()} (subStatus ${parsed.subStatus})`
+            : msg.trim();
+        }
+      } catch {
+        // Ignore non-JSON error body
+      }
+    }
+
+    if (res.status === 429) {
+      const retryAfter = parseRetryAfter(res.headers.get("retry-after"));
+      return {
+        index,
+        id: account.id,
+        countryCode: account.countryCode,
+        status: "rate_limited",
+        httpStatus: 429,
+        retryAfterSeconds: retryAfter,
+        latencyMs,
+        tier: null,
+        detail: retryAfter
+          ? `${apiDetail} (Retry-After: ${retryAfter}s)`
+          : apiDetail,
+      };
+    }
+
+    if (res.status === 401) {
+      await invalidateAccountToken(account);
+      return {
+        index,
+        id: account.id,
+        countryCode: account.countryCode,
+        status: "expired",
+        httpStatus: 401,
+        latencyMs,
+        tier: null,
+        detail: apiDetail,
+      };
+    }
+
+    return {
+      index,
+      id: account.id,
+      countryCode: account.countryCode,
+      status: "error",
+      httpStatus: res.status,
+      latencyMs,
+      tier: null,
+      detail: apiDetail,
+    };
+  } catch (err) {
+    const latencyMs = Math.max(0, Date.now() - startMs);
+    const isAbort =
+      err instanceof Error &&
+      (err.name === "AbortError" || err.name === "TimeoutError");
+
+    return {
+      index,
+      id: account.id,
+      countryCode: account.countryCode,
+      status: isAbort ? "timeout" : "error",
+      httpStatus: null,
+      latencyMs,
+      tier: null,
+      detail: isAbort
+        ? `Tidal API probe timed out after ${timeoutMs}ms`
+        : err instanceof Error
+          ? err.message
+          : "Tidal API probe failed",
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Probes all provided Tidal accounts in parallel via Promise.allSettled.
+ */
+export async function probeAccountsPool(
+  accounts: TidalAccountConfig[],
+  timeoutMs = DEFAULT_PROBE_TIMEOUT_MS
+): Promise<{ summary: ProbeSummary; results: AccountProbeResult[] }> {
+  if (accounts.length === 0) {
+    return {
+      summary: buildProbeSummary([]),
+      results: [],
+    };
+  }
+
+  const settled = await Promise.allSettled(
+    accounts.map((account, index) =>
+      probeAccountHealth(account, index, timeoutMs)
+    )
+  );
+
+  const results: AccountProbeResult[] = settled.map((item, index) => {
+    if (item.status === "fulfilled") {
+      return item.value;
+    }
+    const acc = accounts[index];
+    return {
+      index,
+      id: acc.id,
+      countryCode: acc.countryCode,
+      status: "error",
+      httpStatus: null,
+      latencyMs: 0,
+      tier: null,
+      detail:
+        item.reason instanceof Error
+          ? item.reason.message
+          : "Unexpected probe failure",
+    };
+  });
+
+  return {
+    summary: buildProbeSummary(results),
+    results,
   };
 }

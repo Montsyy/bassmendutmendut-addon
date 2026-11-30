@@ -13,6 +13,7 @@ export const CACHE_CONTROL = {
   manifest: "public, s-maxage=300, stale-while-revalidate=3600",
   stream: "no-store",
   status: "no-store",
+  publicStatus: "public, s-maxage=60, stale-while-revalidate=120",
 } as const;
 
 export function jsonResponse(
