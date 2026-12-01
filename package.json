@@ -1,6 +1,6 @@
 {
   "name": "bassnyamendutmendut",
-  "version": "2.5.0",
+  "version": "4.4.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
