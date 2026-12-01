@@ -1,4 +1,4 @@
-export type UiQualityTier = "LOSSLESS" | "HI_RES_LOSSLESS";
+export type UiQualityTier = "HI_RES_LOSSLESS" | "LOSSLESS" | "HIGH" | "LOW";
 
 export interface CoverArt {
   sm: string;
@@ -144,7 +144,7 @@ export interface PublicAccountHealth {
 }
 
 export interface PublicStatusResponse {
-  version: "4.7.0" | string;
+  version: "5.0.0" | string;
   system: {
     status: PublicSystemStatus;
     region: string;

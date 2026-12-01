@@ -50,7 +50,7 @@ export function ManifestStatusPanel({
 
   const baseUrl = manifest?.baseUrl ?? "";
   const manifestUrl = manifest?.manifestUrl ?? "";
-  const versionLabel = manifest?.version ? `v${manifest.version}` : "v4.7.0";
+  const versionLabel = manifest?.version ? `v${manifest.version}` : "v5.0.0";
 
   return (
     <section

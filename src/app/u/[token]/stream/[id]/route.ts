@@ -12,7 +12,7 @@ import {
   privateAddonForbiddenResponse,
 } from "@/lib/manifest-auth";
 import { getBaseUrl } from "@/lib/origin";
-import { resolveStream } from "@/lib/tidal-client";
+import { formatStreamDescription, resolveStream } from "@/lib/tidal-client";
 import { resolveFromUpstreams } from "@/lib/upstream-manager";
 
 export const runtime = "nodejs";
@@ -72,12 +72,30 @@ export async function GET(
       ? `/stream/${encodeURIComponent(id)}?${qs}`
       : `/stream/${encodeURIComponent(id)}`;
 
-    const fallback = await resolveFromUpstreams({
+    const fallback = await resolveFromUpstreams<Record<string, unknown>>({
       kind: "stream",
       routePath,
     });
     if (fallback) {
-      return jsonResponse(fallback.data, {
+      const payload = { ...fallback.data };
+      if (typeof payload.description !== "string" || !payload.description.trim()) {
+        const codec =
+          typeof payload.codec === "string"
+            ? payload.codec
+            : typeof payload.format === "string"
+              ? payload.format
+              : "AUDIO";
+        payload.description = formatStreamDescription({
+          source: "failover",
+          upstreamLabel: fallback.upstreamLabel,
+          codec,
+          bitDepth:
+            typeof payload.bitDepth === "number" ? payload.bitDepth : null,
+          sampleRate:
+            typeof payload.sampleRate === "number" ? payload.sampleRate : null,
+        });
+      }
+      return jsonResponse(payload, {
         status: 200,
         cacheControl: CACHE_CONTROL.stream,
       });

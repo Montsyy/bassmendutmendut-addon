@@ -72,7 +72,7 @@ export default function HomePage() {
   );
   const versionLabel = statusData?.version
     ? `v${statusData.version}`
-    : "v4.7.0";
+    : "v5.0.0";
 
   return (
     <div className="min-h-screen pb-16">

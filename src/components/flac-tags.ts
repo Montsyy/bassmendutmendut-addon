@@ -336,7 +336,11 @@ export async function downloadTrackDirect(
   let finalBlob: Blob;
   let tagged = false;
 
-  if (meta.stream.container === "flac") {
+  const isFlacStream =
+    meta.stream.container === "flac" &&
+    (!meta.stream.codec || meta.stream.codec.toLowerCase() === "flac");
+
+  if (isFlacStream) {
     onProgress?.({ phase: "tagging", percent: 100 });
     const cover = await fetchCoverBytes(
       meta.track.coverArt?.md ?? track.coverArt?.md
@@ -344,10 +348,14 @@ export async function downloadTrackDirect(
     finalBlob = embedFlacTags(arrayBuffer, meta.track, cover);
     tagged = true;
   } else {
+    const isMp4OrAac =
+      meta.stream.container === "m4a" ||
+      meta.stream.container === "mp4" ||
+      meta.stream.codec?.toLowerCase() === "aac";
     finalBlob = new Blob([arrayBuffer], {
       type:
         cdnRes.headers.get("content-type") ||
-        (meta.stream.container === "m4a" ? "audio/mp4" : "audio/flac"),
+        (isMp4OrAac ? "audio/mp4" : "audio/flac"),
     });
   }
 

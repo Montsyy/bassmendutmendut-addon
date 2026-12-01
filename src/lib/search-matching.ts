@@ -297,15 +297,6 @@ function extractRawQualityString(
   return "";
 }
 
-function hasExplicitQualityMetadata(track: RankableTrack): boolean {
-  return (
-    track.audioQuality !== undefined ||
-    track.mediaMetadata !== undefined ||
-    track.isFlac !== undefined ||
-    (Array.isArray(track.audioModes) && track.audioModes.length > 0)
-  );
-}
-
 /** Returns 2 for Hi-Res FLAC, 1 for 16-bit Lossless FLAC, 0 for non-FLAC/unknown. */
 export function getFlacTierPriority(
   track: Pick<
@@ -368,18 +359,22 @@ export function isTrackFlacCapable(
   return getFlacTierPriority(track) > 0;
 }
 
-/** Score a Tidal track against extracted title, artist, duration, and strict FLAC capability. */
+function getQualityTieBreaker(track: RankableTrack): number {
+  const flacPriority = getFlacTierPriority(track);
+  if (flacPriority === 2) return 4;
+  if (flacPriority === 1) return 3;
+
+  const rawQuality = extractRawQualityString(track.audioQuality);
+  if (rawQuality === "HIGH") return 2;
+  if (rawQuality === "LOW") return 1;
+  return 0;
+}
+
+/** Score a Tidal track against extracted title, artist, and duration. */
 export function scoreTrackForRanking(
   track: RankableTrack,
   context: SearchMatchContext
 ): number {
-  const hasQualityInfo = hasExplicitQualityMetadata(track);
-  const flacPriority = hasQualityInfo ? getFlacTierPriority(track) : 0;
-
-  if (hasQualityInfo && flacPriority === 0) {
-    return DISQUALIFIED_TRACK_SCORE;
-  }
-
   let score = 0;
   const trackTitleNorm = normalizeMatchText(track.title);
   const trackArtistNorm = normalizeMatchText(track.artist);
@@ -452,32 +447,27 @@ export function scoreTrackForRanking(
     else if (diff > 30) score -= 20;
   }
 
-  if (flacPriority === 2) score += 15;
-  else if (flacPriority === 1) score += 10;
-
   return score;
 }
 
 /**
- * Ranks search candidates against context, disqualifying non-FLAC tracks when
- * strictFlac is enabled (default true for BitChord auto-resolution).
+ * Ranks search candidates against context, using audio quality strictly as a
+ * tie-breaker when match scores are equal (HI_RES_LOSSLESS > LOSSLESS > HIGH > LOW).
  */
 export function rankSearchMatches<T extends RankableTrack>(
   tracks: T[],
-  context: SearchMatchContext,
-  options?: { strictFlac?: boolean }
+  context: SearchMatchContext
 ): T[] {
-  const strictFlac = options?.strictFlac ?? true;
-  const eligible = strictFlac
-    ? tracks.filter((track) => isTrackFlacCapable(track))
-    : tracks;
-
-  return eligible
+  return tracks
     .map((track, idx) => ({
       track,
       idx,
       score: scoreTrackForRanking(track, context),
+      qualityRank: getQualityTieBreaker(track),
     }))
-    .sort((a, b) => b.score - a.score || a.idx - b.idx)
+    .sort(
+      (a, b) =>
+        b.score - a.score || b.qualityRank - a.qualityRank || a.idx - b.idx
+    )
     .map((entry) => entry.track);
 }

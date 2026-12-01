@@ -428,7 +428,7 @@ export function TidalPipelineDiagram({
               </span>
             </div>
             <p className="mt-2 font-mono text-[11px] leading-snug text-[var(--text-muted)]">
-              Strict FLAC Only (16-bit &amp; 24-bit)
+              Best Available (Hi-Res -&gt; Lossless -&gt; AAC)
             </p>
           </div>
         </div>
@@ -613,7 +613,7 @@ export function TidalPipelineDiagram({
                 </span>
               </div>
               <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                Strict FLAC Only (16-bit &amp; 24-bit)
+                Best Available (Hi-Res -&gt; Lossless -&gt; AAC)
               </span>
             </div>
           </div>

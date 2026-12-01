@@ -4,7 +4,6 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const {
-  DISQUALIFIED_TRACK_SCORE,
   buildSearchQueries,
   extractArtistCandidates,
   extractTitleCandidates,
@@ -115,14 +114,25 @@ describe("scoreTrackForRanking", () => {
     assert.ok(exact > karaoke);
   });
 
-  it("disqualifies non-FLAC Single and selects FLAC Album candidate", () => {
+  it("keeps non-FLAC tracks and uses quality strictly as a tie-breaker (HI_RES_LOSSLESS > LOSSLESS > HIGH > LOW)", () => {
     const ctx = {
       title: extractTitleCandidates("Midnight Signal"),
       artist: extractArtistCandidates("Example Artist"),
       durationSec: 242,
     };
 
-    const nonFlacSingle = {
+    const lowTrack = {
+      id: "99",
+      title: "Midnight Signal",
+      artist: "Example Artist",
+      artists: ["Example Artist"],
+      duration: 242,
+      audioQuality: "LOW",
+      mediaMetadata: { tags: [] },
+      audioModes: ["STEREO"],
+    };
+
+    const highTrack = {
       id: "100",
       title: "Midnight Signal",
       artist: "Example Artist",
@@ -155,37 +165,22 @@ describe("scoreTrackForRanking", () => {
       audioModes: ["STEREO"],
     };
 
-    assert.equal(isTrackFlacCapable(nonFlacSingle), false);
+    assert.equal(isTrackFlacCapable(highTrack), false);
     assert.equal(isTrackFlacCapable(flacAlbumTrack), true);
     assert.equal(isTrackFlacCapable(hiResAlbumTrack), true);
 
     assert.equal(
-      scoreTrackForRanking(nonFlacSingle, ctx),
-      DISQUALIFIED_TRACK_SCORE
-    );
-    assert.ok(
-      scoreTrackForRanking(hiResAlbumTrack, ctx) >
-        scoreTrackForRanking(flacAlbumTrack, ctx)
+      scoreTrackForRanking(highTrack, ctx),
+      scoreTrackForRanking(hiResAlbumTrack, ctx)
     );
 
-    const strictRanked = rankSearchMatches(
-      [nonFlacSingle, flacAlbumTrack, hiResAlbumTrack],
-      ctx,
-      { strictFlac: true }
+    const ranked = rankSearchMatches(
+      [lowTrack, highTrack, flacAlbumTrack, hiResAlbumTrack],
+      ctx
     );
     assert.deepEqual(
-      strictRanked.map((t) => t.id),
-      ["102", "101"]
-    );
-
-    const adminUnfiltered = rankSearchMatches(
-      [nonFlacSingle, flacAlbumTrack],
-      ctx,
-      { strictFlac: false }
-    );
-    assert.deepEqual(
-      adminUnfiltered.map((t) => t.id),
-      ["101", "100"]
+      ranked.map((t) => t.id),
+      ["102", "101", "100", "99"]
     );
   });
 

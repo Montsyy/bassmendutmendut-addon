@@ -124,7 +124,7 @@ export function PublicHealthDashboard({
             </div>
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
               <span className="inline-flex items-center rounded-md border border-[var(--status-ok-border)] bg-[var(--status-ok-bg)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--status-ok-text)]">
-                Strict FLAC Only (16-bit &amp; 24-bit)
+                Best Available (Hi-Res -&gt; Lossless -&gt; AAC)
               </span>
             </div>
             <p className="mt-1.5 text-xs text-[var(--text-secondary)]">

@@ -32,7 +32,7 @@ export async function GET(req: NextRequest) {
   return jsonResponse(
     {
       name: "bassnyamendutmendut",
-      version: "4.7.0",
+      version: "5.0.0",
       origin,
       manifestKey: resolved.key,
       baseUrl,

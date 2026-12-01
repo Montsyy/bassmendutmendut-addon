@@ -2,7 +2,6 @@ import {
   buildSearchQueries,
   extractArtistCandidates,
   extractTitleCandidates,
-  isTrackFlacCapable,
   normalizeMatchText,
   rankSearchMatches,
   scoreTrackForRanking,
@@ -15,7 +14,7 @@ import {
 
 const TIDAL_API_BASE = "https://api.tidal.com/v1";
 
-export type StrictFlacQualityTier = "LOSSLESS" | "HI_RES_LOSSLESS";
+export type CascadeQualityTier = "HI_RES_LOSSLESS" | "LOSSLESS" | "HIGH" | "LOW";
 
 export type QualityTier =
   | "LOW"
@@ -126,6 +125,8 @@ export interface AddonStream {
   url: string;
   format: string;
   quality: string;
+  description?: string;
+  mimeType?: string;
   codec: string;
   container: string;
   manifest: "none" | "dash" | "hls";
@@ -201,9 +202,11 @@ interface RawPlaybackInfo {
   sampleRate?: number | null;
 }
 
-const TIDAL_QUALITY_PLANS: Record<StrictFlacQualityTier, StrictFlacQualityTier[]> = {
-  HI_RES_LOSSLESS: ["HI_RES_LOSSLESS", "LOSSLESS"],
-  LOSSLESS: ["LOSSLESS"],
+const TIDAL_QUALITY_PLANS: Record<CascadeQualityTier, CascadeQualityTier[]> = {
+  HI_RES_LOSSLESS: ["HI_RES_LOSSLESS", "LOSSLESS", "HIGH", "LOW"],
+  LOSSLESS: ["LOSSLESS", "HIGH", "LOW"],
+  HIGH: ["HIGH", "LOW"],
+  LOW: ["LOW"],
 };
 
 export function stripTidalPrefix(rawId: string): string {
@@ -224,20 +227,21 @@ export function assertNumericId(rawId: string): string {
 
 export function normalizeQualityTier(
   raw?: string | null
-): StrictFlacQualityTier {
+): CascadeQualityTier {
   const val = (raw ?? "max").trim().toLowerCase();
+  if (val === "low" || val === "96" || val === "min") {
+    return "LOW";
+  }
   if (
-    val === "lossless" ||
-    val === "cd" ||
     val === "high" ||
     val === "320" ||
     val === "normal" ||
     val === "standard" ||
-    val === "low" ||
-    val === "96" ||
-    val === "128" ||
-    val === "min"
+    val === "128"
   ) {
+    return "HIGH";
+  }
+  if (val === "lossless" || val === "cd") {
     return "LOSSLESS";
   }
   return "HI_RES_LOSSLESS";
@@ -621,7 +625,6 @@ export async function searchTracks(options: {
   strictFlacOnly?: boolean;
 }): Promise<NormalizedTrack[]> {
   const limit = Math.min(50, Math.max(1, options.limit ?? 25));
-  const strictFlacOnly = options.strictFlacOnly ?? true;
   const queries = buildSearchQueries({
     query: options.query,
     title: options.title,
@@ -640,10 +643,7 @@ export async function searchTracks(options: {
 
   for (const q of queries) {
     const batch = await fetchTrackSearch(q, limit);
-    const eligibleBatch = strictFlacOnly
-      ? batch.filter((track) => isTrackFlacCapable(track))
-      : batch;
-    mergeTracksById(merged, eligibleBatch);
+    mergeTracksById(merged, batch);
 
     if (!hasStructuredTarget) {
       if (merged.size > 0) {
@@ -652,7 +652,7 @@ export async function searchTracks(options: {
       continue;
     }
 
-    for (const track of eligibleBatch) {
+    for (const track of batch) {
       const s = scoreTrackForRanking(track, matchContext);
       if (s > bestScore) bestScore = s;
     }
@@ -671,17 +671,12 @@ export async function searchTracks(options: {
     const topTracks = await fetchArtistTopTracksFallback(
       matchContext.artist.primary
     );
-    const eligibleTopTracks = strictFlacOnly
-      ? topTracks.filter((track) => isTrackFlacCapable(track))
-      : topTracks;
-    mergeTracksById(merged, eligibleTopTracks);
+    mergeTracksById(merged, topTracks);
   }
 
   const tracks = Array.from(merged.values());
   if (hasStructuredTarget) {
-    return rankSearchMatches(tracks, matchContext, {
-      strictFlac: strictFlacOnly,
-    }).slice(0, limit);
+    return rankSearchMatches(tracks, matchContext).slice(0, limit);
   }
 
   return tracks.slice(0, limit);
@@ -847,162 +842,38 @@ function estimateBitrate(
   return null;
 }
 
-export interface StrictFlacValidationInput {
-  audioQuality?: string | null;
-  manifestMimeType?: string | null;
-  manifest?: string | null;
-  decodedManifest?: string | null;
-}
+export function formatStreamDescription(params: {
+  source?: "primary" | "failover";
+  upstreamLabel?: string;
+  codec: string;
+  bitDepth?: number | null;
+  sampleRate?: number | null;
+  audioQuality?: string;
+  isAtmos?: boolean;
+}): string {
+  const codecLower = params.codec.toLowerCase();
+  let formatDetail: string;
 
-export interface StrictFlacValidationResult {
-  valid: boolean;
-  reason?: string;
-  manifestType?: "bts" | "dash";
-  detectedCodec?: string;
-  detectedMimeType?: string;
-}
-
-/**
- * Validates that a Tidal playbackinfopostpaywall response and its decoded BTS/DASH
- * manifest strictly deliver lossless FLAC (16-bit or 24-bit), rejecting AAC/MP4A/Atmos.
- */
-export function validateStrictFlacStream(
-  input: StrictFlacValidationInput
-): StrictFlacValidationResult {
-  const audioQuality = (input.audioQuality ?? "").trim().toUpperCase();
-  if (audioQuality !== "HI_RES_LOSSLESS" && audioQuality !== "LOSSLESS") {
-    return {
-      valid: false,
-      reason: `non_flac_audio_quality:${audioQuality || "missing"}`,
-    };
+  if (params.isAtmos) {
+    formatDetail = "Dolby Atmos";
+  } else if (codecLower === "flac") {
+    const bits =
+      params.bitDepth ?? (params.audioQuality === "HI_RES_LOSSLESS" ? 24 : 16);
+    const rateKhz = params.sampleRate
+      ? Number((params.sampleRate / 1000).toFixed(1))
+      : 44.1;
+    formatDetail = `FLAC ${bits}-bit/${rateKhz}kHz`;
+  } else if (codecLower === "aac" || codecLower === "m4a") {
+    formatDetail = "AAC";
+  } else {
+    formatDetail = params.codec.toUpperCase() || "AUDIO";
   }
 
-  let decoded = "";
-  if (typeof input.decodedManifest === "string") {
-    decoded = input.decodedManifest.trim();
-  } else if (typeof input.manifest === "string" && input.manifest.trim()) {
-    try {
-      decoded = Buffer.from(input.manifest.trim(), "base64")
-        .toString("utf8")
-        .trim();
-    } catch {
-      return { valid: false, reason: "invalid_manifest_base64" };
-    }
+  if (params.source === "failover" && params.upstreamLabel) {
+    return `Failover: ${params.upstreamLabel} | ${formatDetail}`;
   }
 
-  if (!decoded) {
-    return { valid: false, reason: "empty_manifest" };
-  }
-
-  const mime = (input.manifestMimeType ?? "").trim().toLowerCase();
-
-  // MPEG-DASH manifest (application/dash+xml)
-  if (mime === "application/dash+xml" || decoded.startsWith("<")) {
-    const codecMatches = Array.from(
-      decoded.matchAll(/\bcodecs\s*=\s*["']([^"']+)["']/gi)
-    )
-      .map((m) => m[1].trim().toLowerCase())
-      .filter(Boolean);
-
-    const detectedCodec = codecMatches.join(",") || undefined;
-    if (codecMatches.length === 0) {
-      return {
-        valid: false,
-        manifestType: "dash",
-        reason: "dash_missing_codecs",
-      };
-    }
-
-    if (!codecMatches.some((c) => c.includes("flac"))) {
-      return {
-        valid: false,
-        manifestType: "dash",
-        detectedCodec,
-        reason: `dash_non_flac_codec:${detectedCodec}`,
-      };
-    }
-
-    return {
-      valid: true,
-      manifestType: "dash",
-      detectedCodec,
-    };
-  }
-
-  // BTS manifest (application/vnd.tidal.bts)
-  if (mime === "application/vnd.tidal.bts" || decoded.startsWith("{")) {
-    let bts: {
-      mimeType?: unknown;
-      codecs?: unknown;
-      encryptionType?: unknown;
-    };
-    try {
-      bts = JSON.parse(decoded) as typeof bts;
-    } catch {
-      return {
-        valid: false,
-        manifestType: "bts",
-        reason: "invalid_bts_json",
-      };
-    }
-
-    if (!bts || typeof bts !== "object") {
-      return {
-        valid: false,
-        manifestType: "bts",
-        reason: "invalid_bts_object",
-      };
-    }
-
-    const encryptionType =
-      typeof bts.encryptionType === "string"
-        ? bts.encryptionType.trim().toUpperCase()
-        : "";
-    if (encryptionType && encryptionType !== "NONE") {
-      return {
-        valid: false,
-        manifestType: "bts",
-        reason: `encrypted_stream:${encryptionType}`,
-      };
-    }
-
-    const codecs =
-      typeof bts.codecs === "string" ? bts.codecs.trim().toLowerCase() : "";
-    const mimeType =
-      typeof bts.mimeType === "string" ? bts.mimeType.trim().toLowerCase() : "";
-
-    const hasLossyCodec =
-      (codecs.includes("mp4a") || codecs.includes("aac")) &&
-      !codecs.includes("flac");
-    const hasFlac = codecs.includes("flac") || mimeType.includes("flac");
-
-    if (hasLossyCodec || !hasFlac) {
-      return {
-        valid: false,
-        manifestType: "bts",
-        detectedCodec: codecs || undefined,
-        detectedMimeType: mimeType || undefined,
-        reason: `bts_non_flac:${codecs || mimeType || "unknown"}`,
-      };
-    }
-
-    return {
-      valid: true,
-      manifestType: "bts",
-      detectedCodec: codecs || undefined,
-      detectedMimeType: mimeType || undefined,
-    };
-  }
-
-  return {
-    valid: false,
-    reason: `unsupported_manifest_mime:${mime || "unknown"}`,
-  };
-}
-
-/** Boolean strict FLAC gatekeeper check for Tidal playbackinfo responses and manifests. */
-export function isStrictFlacStream(input: StrictFlacValidationInput): boolean {
-  return validateStrictFlacStream(input).valid;
+  return `Primary: Tidal Direct | ${formatDetail}`;
 }
 
 function parseMpdMetadata(xml: string): {
@@ -1050,7 +921,7 @@ function parseMpdMetadata(xml: string): {
 
 async function fetchPlaybackInfoOnce(
   trackId: string,
-  audioQuality: StrictFlacQualityTier
+  audioQuality: CascadeQualityTier
 ): Promise<RawPlaybackInfo> {
   const queryParams = {
     playbackmode: "STREAM",
@@ -1074,24 +945,32 @@ async function fetchPlaybackInfoOnce(
   }
 }
 
+function resolveReturnedQualityTier(
+  rawQuality: string | undefined,
+  fallbackTier: CascadeQualityTier
+): CascadeQualityTier {
+  const upper = (rawQuality ?? "").trim().toUpperCase();
+  if (
+    upper === "HI_RES_LOSSLESS" ||
+    upper === "LOSSLESS" ||
+    upper === "HIGH" ||
+    upper === "LOW"
+  ) {
+    return upper;
+  }
+  return fallbackTier;
+}
+
 async function resolvePlaybackInfo(options: {
   trackId: string;
   requestedQuality: string;
   atmosMode: AtmosMode;
 }): Promise<{
   playback: RawPlaybackInfo;
-  effectiveQuality: StrictFlacQualityTier;
-  isAtmos: false;
+  effectiveQuality: CascadeQualityTier;
+  isAtmos: boolean;
 }> {
-  const { trackId, requestedQuality, atmosMode } = options;
-  if (atmosMode === "strict") {
-    throw new TidalPoolError(
-      "FLAC stream not available: Dolby Atmos is disabled in Strict FLAC Only mode",
-      404,
-      "not_found"
-    );
-  }
-
+  const { trackId, requestedQuality } = options;
   const normalizedTier = normalizeQualityTier(requestedQuality);
   const plan = TIDAL_QUALITY_PLANS[normalizedTier];
   let lastNotFound: TidalPoolError | null = null;
@@ -1103,45 +982,21 @@ async function resolvePlaybackInfo(options: {
         continue;
       }
 
-      const validation = validateStrictFlacStream(playback);
-      if (!validation.valid) {
-        console.warn(
-          JSON.stringify({
-            event: "tidal_rejected_non_flac",
-            trackId,
-            requestedTier: tier,
-            returnedAudioQuality: playback.audioQuality ?? null,
-            manifestMimeType: playback.manifestMimeType ?? null,
-            manifestType: validation.manifestType ?? null,
-            detectedCodec: validation.detectedCodec ?? null,
-            detectedMimeType: validation.detectedMimeType ?? null,
-            reason: validation.reason ?? "non_flac",
-          })
-        );
-        throw new TidalPoolError(
-          "FLAC stream not available for this track",
-          404,
-          "not_found"
-        );
-      }
-
-      const effectiveQuality: StrictFlacQualityTier =
-        playback.audioQuality?.trim().toUpperCase() === "HI_RES_LOSSLESS"
-          ? "HI_RES_LOSSLESS"
-          : "LOSSLESS";
+      const effectiveQuality = resolveReturnedQualityTier(
+        playback.audioQuality,
+        tier
+      );
+      const isAtmos =
+        (playback.audioMode ?? "").trim().toUpperCase() === "DOLBY_ATMOS";
 
       return {
         playback,
         effectiveQuality,
-        isAtmos: false,
+        isAtmos,
       };
     } catch (err) {
       if (err instanceof TidalPoolError && err.status === 404) {
         lastNotFound = err;
-        // Stop immediately if Tidal returned a non-FLAC stream (track limitation, not missing tier)
-        if (err.message === "FLAC stream not available for this track") {
-          throw err;
-        }
         continue;
       }
       throw err;
@@ -1150,13 +1005,13 @@ async function resolvePlaybackInfo(options: {
 
   throw (
     lastNotFound ??
-    new TidalPoolError("FLAC stream not available for this track", 404, "not_found")
+    new TidalPoolError("Audio stream not available for this track", 404, "not_found")
   );
 }
 
 /**
- * Resolves a zero-proxy AddonStream for BitChord and the Web UI.
- * Enforces strict FLAC-only validation and never fetches or proxies audio bytes on the server.
+ * Resolves a zero-proxy AddonStream for BitChord and the Web UI using the
+ * Best-Available Quality Cascade (HI_RES_LOSSLESS -> LOSSLESS -> HIGH -> LOW).
  */
 export async function resolveStream(options: {
   id: string;
@@ -1175,7 +1030,7 @@ export async function resolveStream(options: {
   });
 
   if (!playback.manifest) {
-    throw new TidalPoolError("FLAC stream not available for this track", 404, "not_found");
+    throw new TidalPoolError("Audio stream not available for this track", 404, "not_found");
   }
 
   const decoded = Buffer.from(playback.manifest, "base64").toString("utf8").trim();
@@ -1185,24 +1040,28 @@ export async function resolveStream(options: {
   // Case 2: MPEG-DASH XML
   if (mime === "application/dash+xml" || decoded.startsWith("<")) {
     const mpdInfo = parseMpdMetadata(decoded);
-    if (mpdInfo.codec !== "flac" || mpdInfo.container !== "flac") {
-      throw new TidalPoolError(
-        "FLAC stream not available for this track",
-        404,
-        "not_found"
-      );
-    }
-
-    const bitDepth =
-      typeof playback.bitDepth === "number"
+    const isFlac = mpdInfo.codec === "flac";
+    const bitDepth = isFlac
+      ? typeof playback.bitDepth === "number"
         ? playback.bitDepth
         : effectiveQuality === "HI_RES_LOSSLESS"
           ? 24
-          : 16;
+          : 16
+      : null;
     const sampleRate =
       typeof playback.sampleRate === "number"
         ? playback.sampleRate
         : mpdInfo.sampleRate;
+    const mimeType =
+      mpdInfo.container === "flac" ? "audio/flac" : "audio/mp4";
+    const description = formatStreamDescription({
+      source: "primary",
+      codec: mpdInfo.codec,
+      bitDepth,
+      sampleRate,
+      audioQuality: effectiveQuality,
+      isAtmos,
+    });
 
     // Subcase 2a: Single-file MPD (no SegmentTemplate and exactly 1 BaseURL)
     if (!mpdInfo.hasSegmentTemplate && mpdInfo.baseUrls.length === 1) {
@@ -1216,6 +1075,8 @@ export async function resolveStream(options: {
           sampleRate,
           audioQuality: effectiveQuality,
         }),
+        description,
+        mimeType,
         codec: mpdInfo.codec,
         container: mpdInfo.container,
         manifest: "none",
@@ -1224,7 +1085,7 @@ export async function resolveStream(options: {
         bitDepth,
         bitrate: estimateBitrate(mpdInfo.codec, effectiveQuality),
         isAtmos,
-        audioMode: "STEREO",
+        audioMode: isAtmos ? "DOLBY_ATMOS" : "STEREO",
         expiresAt,
       };
     }
@@ -1245,6 +1106,8 @@ export async function resolveStream(options: {
         sampleRate,
         audioQuality: effectiveQuality,
       }),
+      description,
+      mimeType,
       codec: mpdInfo.codec,
       container: mpdInfo.container,
       manifest: "dash",
@@ -1253,7 +1116,7 @@ export async function resolveStream(options: {
       bitDepth,
       bitrate: estimateBitrate(mpdInfo.codec, effectiveQuality),
       isAtmos,
-      audioMode: "STEREO",
+      audioMode: isAtmos ? "DOLBY_ATMOS" : "STEREO",
       expiresAt,
     };
   }
@@ -1291,18 +1154,21 @@ export async function resolveStream(options: {
     bts.codecs ?? "",
     bts.mimeType
   );
-  if (codec !== "flac" || container !== "flac") {
-    throw new TidalPoolError(
-      "FLAC stream not available for this track",
-      404,
-      "not_found"
-    );
-  }
-
-  const bitDepth =
-    typeof playback.bitDepth === "number" ? playback.bitDepth : 16;
+  const isFlac = codec === "flac";
+  const bitDepth = isFlac
+    ? typeof playback.bitDepth === "number"
+      ? playback.bitDepth
+      : 16
+    : null;
   const sampleRate =
-    typeof playback.sampleRate === "number" ? playback.sampleRate : 44100;
+    typeof playback.sampleRate === "number"
+      ? playback.sampleRate
+      : isFlac
+        ? 44100
+        : null;
+  const mimeType =
+    bts.mimeType?.trim() ||
+    (container === "flac" ? "audio/flac" : "audio/mp4");
 
   return {
     url: directUrl,
@@ -1314,6 +1180,15 @@ export async function resolveStream(options: {
       sampleRate,
       audioQuality: effectiveQuality,
     }),
+    description: formatStreamDescription({
+      source: "primary",
+      codec,
+      bitDepth,
+      sampleRate,
+      audioQuality: effectiveQuality,
+      isAtmos,
+    }),
+    mimeType,
     codec,
     container,
     manifest: "none",
@@ -1322,7 +1197,7 @@ export async function resolveStream(options: {
     bitDepth,
     bitrate: estimateBitrate(codec, effectiveQuality),
     isAtmos,
-    audioMode: "STEREO",
+    audioMode: isAtmos ? "DOLBY_ATMOS" : "STEREO",
     expiresAt,
   };
 }

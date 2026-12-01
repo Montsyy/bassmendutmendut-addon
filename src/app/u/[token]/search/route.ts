@@ -73,7 +73,6 @@ export async function GET(
       title,
       artist,
       durationSec,
-      strictFlacOnly: true,
     });
 
     return jsonResponse(

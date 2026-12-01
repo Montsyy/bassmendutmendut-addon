@@ -540,7 +540,7 @@ function isValidUpstreamPayload(
 
 /**
  * Waterfall failover resolver with per-upstream 3s timeout and circuit breaker.
- * Intended to be called ONLY in catch/failure paths so primary Tidal Strict FLAC
+ * Intended to be called ONLY in catch/failure paths so primary Tidal
  * success incurs zero overhead.
  */
 export async function resolveFromUpstreams<T = Record<string, unknown>>(options: {

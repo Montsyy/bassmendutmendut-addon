@@ -465,7 +465,7 @@ export function UpstreamAddonsSection({
           </div>
           <p className="mt-1 text-xs text-[var(--text-secondary)]">
             Tempel URL addon cadangan untuk waterfall failover otomatis saat
-            Tidal Strict FLAC gagal. URL upstream hanya tampil untuk admin.
+            Jalur utama Tidal gagal. URL upstream hanya tampil untuk admin.
           </p>
         </div>
 
