@@ -9,6 +9,7 @@ const {
   extractAndNormalizeAddonUrls,
   extractSafePathLabel,
   getSanitizedUpstreamSummary,
+  isLosslessStreamPayload,
   resolveFromUpstreams,
   testConfiguredUpstreams,
 } = require("./upstream-manager.ts") as typeof import("./upstream-manager");
@@ -322,5 +323,85 @@ describe("testConfiguredUpstreams & getSanitizedUpstreamSummary", () => {
     assert.ok(!serialized.includes("down.example"));
     assert.ok(!serialized.includes("secret_tok_1"));
     assert.ok(!serialized.includes("secret_tok_2"));
+  });
+});
+
+describe("preferLossless failover when max downgrades to AAC", () => {
+  it("skips AAC upstreams and selects the first lossless FLAC upstream when preferLossless is true", async () => {
+    process.env.UPSTREAM_ADDONS = JSON.stringify([
+      {
+        id: "u-aac",
+        label: "AAC Only",
+        baseUrl: "https://aac.example",
+        enabled: true,
+        supportsSearch: false,
+        priority: 1,
+      },
+      {
+        id: "u-flac",
+        label: "Qobuz FLAC",
+        baseUrl: "https://flac.example",
+        enabled: true,
+        supportsSearch: false,
+        priority: 2,
+      },
+    ]);
+
+    assert.equal(isLosslessStreamPayload({ codec: "aac", container: "m4a" }), false);
+    assert.equal(isLosslessStreamPayload({ codec: "flac", container: "flac" }), true);
+
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith("https://aac.example")) {
+        return new Response(
+          JSON.stringify({ url: "https://cdn.example/track.m4a", codec: "aac", container: "m4a" }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          url: "https://cdn.example/track.flac",
+          codec: "flac",
+          container: "flac",
+          bitDepth: 24,
+          sampleRate: 96000,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }) as typeof fetch;
+
+    const result = await resolveFromUpstreams<{ url: string; codec: string }>({
+      kind: "stream",
+      routePath: "/stream/123?quality=max",
+      preferLossless: true,
+    });
+    assert.equal(result?.upstreamId, "u-flac");
+    assert.equal(result?.data.codec, "flac");
+  });
+
+  it("returns null when preferLossless is true and no upstream provides lossless (preserving Tidal AAC)", async () => {
+    process.env.UPSTREAM_ADDONS = JSON.stringify([
+      {
+        id: "u-aac",
+        label: "AAC Only",
+        baseUrl: "https://aac.example",
+        enabled: true,
+        supportsSearch: false,
+        priority: 1,
+      },
+    ]);
+
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({ url: "https://cdn.example/track.m4a", codec: "aac", container: "m4a" }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )) as typeof fetch;
+
+    const result = await resolveFromUpstreams({
+      kind: "stream",
+      routePath: "/stream/123?quality=max",
+      preferLossless: true,
+    });
+    assert.equal(result, null);
   });
 });

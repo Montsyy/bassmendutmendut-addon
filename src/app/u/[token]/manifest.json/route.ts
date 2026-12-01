@@ -59,24 +59,19 @@ export async function GET(
       {
         key: "quality",
         type: "select",
-        label: "Audio quality",
         default: "max",
         options: [
           {
+            label: "Maximum (up to 24-bit Hi-Res)",
             value: "max",
-            label: "Best Available / Hi-Res FLAC (up to 24-bit / 192 kHz)",
           },
           {
-            value: "lossless",
-            label: "CD Lossless (16-bit / 44.1 kHz FLAC)",
-          },
-          {
+            label: "High",
             value: "high",
-            label: "High (320 kbps AAC)",
           },
           {
+            label: "Low",
             value: "low",
-            label: "Low (96 kbps AAC)",
           },
         ],
       },

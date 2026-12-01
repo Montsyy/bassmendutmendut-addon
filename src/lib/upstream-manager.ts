@@ -563,14 +563,69 @@ function isValidUpstreamPayload(
   return Array.isArray(record.tracks) && record.tracks.length > 0;
 }
 
+function hasLosslessMarkers(record: Record<string, unknown>): boolean {
+  const codec = typeof record.codec === "string" ? record.codec.toLowerCase() : "";
+  const container =
+    typeof record.container === "string" ? record.container.toLowerCase() : "";
+  const format =
+    typeof record.format === "string" ? record.format.toLowerCase() : "";
+  const mimeType =
+    typeof record.mimeType === "string" ? record.mimeType.toLowerCase() : "";
+  const quality =
+    typeof record.quality === "string" ? record.quality.toLowerCase() : "";
+  const description =
+    typeof record.description === "string"
+      ? record.description.toLowerCase()
+      : "";
+
+  if (
+    codec.includes("flac") ||
+    codec.includes("alac") ||
+    container === "flac" ||
+    format === "flac" ||
+    mimeType.includes("flac")
+  ) {
+    return true;
+  }
+
+  return (
+    quality.includes("flac") ||
+    quality.includes("lossless") ||
+    quality.includes("hi-res") ||
+    quality.includes("24-bit") ||
+    quality.includes("16-bit") ||
+    description.includes("flac") ||
+    description.includes("lossless") ||
+    description.includes("hi-res")
+  );
+}
+
+export function isLosslessStreamPayload(payload: unknown): boolean {
+  if (!payload || typeof payload !== "object") return false;
+  const record = payload as Record<string, unknown>;
+  if (hasLosslessMarkers(record)) {
+    return true;
+  }
+  if (Array.isArray(record.streams)) {
+    return record.streams.some(
+      (item) =>
+        item &&
+        typeof item === "object" &&
+        hasLosslessMarkers(item as Record<string, unknown>)
+    );
+  }
+  return false;
+}
+
 /**
  * Waterfall failover resolver with per-upstream 3s timeout and circuit breaker.
- * Intended to be called ONLY in catch/failure paths so primary Tidal
- * success incurs zero overhead.
+ * Intended to be called ONLY in catch/failure paths (or when `max` quality
+ * downgraded to AAC on Tidal) so primary FLAC success incurs zero overhead.
  */
 export async function resolveFromUpstreams<T = Record<string, unknown>>(options: {
   kind: "stream" | "search";
   routePath: string;
+  preferLossless?: boolean;
 }): Promise<UpstreamResolutionResult<T> | null> {
   const addons = loadUpstreamAddons().filter((addon) => {
     if (!addon.enabled) return false;
@@ -614,6 +669,17 @@ export async function resolveFromUpstreams<T = Record<string, unknown>>(options:
       }
 
       recordUpstreamSuccess(addon.baseUrl);
+
+      // When `max` quality downgraded to AAC on Tidal, skip non-lossless upstreams
+      // so we keep checking remaining addons for a genuine FLAC/Hi-Res stream.
+      if (
+        options.kind === "stream" &&
+        options.preferLossless &&
+        !isLosslessStreamPayload(data)
+      ) {
+        continue;
+      }
+
       return {
         data: data as T,
         upstreamId: addon.id,
