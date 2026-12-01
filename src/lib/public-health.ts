@@ -5,6 +5,11 @@ import {
   type AccountProbeResult,
   type AccountProbeStatus,
 } from "@/lib/tidal-pool";
+import {
+  getSanitizedUpstreamSummary,
+  type PublicUpstreamSummary,
+} from "@/lib/upstream-manager";
+import { APP_VERSION } from "@/lib/version";
 
 export type PublicSystemStatus = "operational" | "degraded" | "offline";
 
@@ -18,7 +23,7 @@ export interface PublicAccountHealth {
 }
 
 export interface PublicStatusResponse {
-  version: "5.1.0";
+  version: string;
   system: {
     status: PublicSystemStatus;
     region: "sin1";
@@ -44,6 +49,7 @@ export interface PublicStatusResponse {
     bypassedSlotsCount: number;
   };
   accounts: PublicAccountHealth[];
+  upstreams?: PublicUpstreamSummary;
 }
 
 export const PUBLIC_PROBE_TIMEOUT_MS = 4000;
@@ -138,9 +144,11 @@ function resolveSystemStatus(
   return "operational";
 }
 
-function buildEmptyPublicStatus(): PublicStatusResponse {
+function buildEmptyPublicStatus(
+  upstreams?: PublicUpstreamSummary
+): PublicStatusResponse {
   return {
-    version: "5.1.0",
+    version: APP_VERSION,
     system: {
       status: "offline",
       region: "sin1",
@@ -166,19 +174,27 @@ function buildEmptyPublicStatus(): PublicStatusResponse {
       bypassedSlotsCount: 0,
     },
     accounts: [],
+    ...(upstreams ? { upstreams } : {}),
   };
 }
 
-async function runSanitizedPoolProbe(): Promise<PublicStatusResponse> {
+async function runSanitizedPoolProbe(options?: {
+  forceRefresh?: boolean;
+}): Promise<PublicStatusResponse> {
   const configured = loadTidalAccounts();
+  const upstreamsPromise = getSanitizedUpstreamSummary({
+    forceRefresh: options?.forceRefresh,
+  });
+
   if (configured.length === 0) {
-    return buildEmptyPublicStatus();
+    const upstreams = await upstreamsPromise;
+    return buildEmptyPublicStatus(upstreams);
   }
 
-  const { summary, results } = await probeAccountsPool(
-    configured,
-    PUBLIC_PROBE_TIMEOUT_MS
-  );
+  const [{ summary, results }, upstreams] = await Promise.all([
+    probeAccountsPool(configured, PUBLIC_PROBE_TIMEOUT_MS),
+    upstreamsPromise,
+  ]);
 
   const accounts = results.map((res, idx) => sanitizeAccountHealth(res, idx));
   const healthySlots = accounts
@@ -189,7 +205,7 @@ async function runSanitizedPoolProbe(): Promise<PublicStatusResponse> {
     .map((a) => a.slot);
 
   return {
-    version: "5.1.0",
+    version: APP_VERSION,
     system: {
       status: resolveSystemStatus(summary.total, summary.healthy),
       region: "sin1",
@@ -215,6 +231,7 @@ async function runSanitizedPoolProbe(): Promise<PublicStatusResponse> {
       bypassedSlotsCount: bypassedSlots.length,
     },
     accounts,
+    upstreams,
   };
 }
 
@@ -222,16 +239,19 @@ async function runSanitizedPoolProbe(): Promise<PublicStatusResponse> {
  * Returns sanitized public Tidal account pool health and pipeline metadata,
  * protected by a 60-second in-memory cache and in-flight probe deduplication.
  */
-export async function getPublicPoolHealth(): Promise<PublicStatusResponse> {
+export async function getPublicPoolHealth(options?: {
+  forceRefresh?: boolean;
+}): Promise<PublicStatusResponse> {
   const globals = getPublicHealthGlobals();
+  const forceRefresh = options?.forceRefresh === true;
   const now = Date.now();
 
-  if (globals.cached && globals.cached.expiresAt > now) {
+  if (!forceRefresh && globals.cached && globals.cached.expiresAt > now) {
     return globals.cached.data;
   }
 
-  if (!globals.inFlight) {
-    globals.inFlight = runSanitizedPoolProbe()
+  if (forceRefresh || !globals.inFlight) {
+    const promise = runSanitizedPoolProbe({ forceRefresh })
       .then((data) => {
         globals.cached = {
           data,
@@ -240,8 +260,13 @@ export async function getPublicPoolHealth(): Promise<PublicStatusResponse> {
         return data;
       })
       .finally(() => {
-        globals.inFlight = null;
+        if (globals.inFlight === promise) {
+          globals.inFlight = null;
+        }
       });
+
+    globals.inFlight = promise;
+    return promise;
   }
 
   return globals.inFlight;

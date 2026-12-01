@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  IconActivity,
   IconAlertCircle,
   IconArrowDown,
   IconArrowUp,
@@ -15,7 +16,11 @@ import {
   IconTrash,
   IconZap,
 } from "./icons";
-import type { DiscoveredUpstream, UpstreamAddon } from "./types";
+import type {
+  DiscoveredUpstream,
+  UpstreamAddon,
+  UpstreamTestResult,
+} from "./types";
 
 interface UpstreamAddonsSectionProps {
   adminPassword: string;
@@ -44,6 +49,14 @@ interface UpstreamsSaveResponse {
   upstreams?: UpstreamAddon[];
   error?: string;
   fallbackJson?: string;
+}
+
+interface UpstreamsTestResponse {
+  ok?: boolean;
+  results?: UpstreamTestResult[];
+  checkedAt?: string;
+  error?: string;
+  message?: string;
 }
 
 function normalizeBaseUrlKey(url: string): string {
@@ -134,6 +147,18 @@ export function UpstreamAddonsSection({
   } | null>(null);
   const [fallbackCopied, setFallbackCopied] = useState<boolean>(false);
 
+  const [testLoading, setTestLoading] = useState<boolean>(false);
+  const [autoCheckEnabled, setAutoCheckEnabled] = useState<boolean>(true);
+  const [lastTestedAt, setLastTestedAt] = useState<string | null>(null);
+  const [testResultsById, setTestResultsById] = useState<
+    Record<string, UpstreamTestResult>
+  >({});
+  const upstreamsRef = useRef<UpstreamAddon[]>(upstreams);
+
+  useEffect(() => {
+    upstreamsRef.current = upstreams;
+  }, [upstreams]);
+
   const loadUpstreams = useCallback(async () => {
     if (!adminPassword) return;
     setLoadingList(true);
@@ -216,6 +241,73 @@ export function UpstreamAddonsSection({
       cancelled = true;
     };
   }, [adminPassword]);
+
+  const runUpstreamTests = useCallback(
+    async (targetUpstreams?: UpstreamAddon[]) => {
+      if (!adminPassword) return;
+      const listToTest = targetUpstreams ?? upstreamsRef.current;
+      if (listToTest.length === 0) return;
+
+      setTestLoading(true);
+      try {
+        const res = await fetch("/api/admin/upstreams/test", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-admin-password": adminPassword,
+          },
+          cache: "no-store",
+          body: JSON.stringify({
+            upstreams: reindexPriorities(listToTest),
+            testSearch: true,
+          }),
+        });
+        const data = (await res
+          .json()
+          .catch(() => ({}))) as UpstreamsTestResponse;
+        if (!res.ok || !data.ok || !Array.isArray(data.results)) {
+          return;
+        }
+
+        const resultMap: Record<string, UpstreamTestResult> = {};
+        for (const item of data.results) {
+          resultMap[item.id] = item;
+        }
+        setTestResultsById(resultMap);
+        setLastTestedAt(data.checkedAt ?? new Date().toISOString());
+
+        setUpstreams((prev) =>
+          prev.map((addon) => {
+            const matched = resultMap[addon.id];
+            if (!matched) return addon;
+            return {
+              ...addon,
+              lastStatus: matched.status,
+              latencyMs: matched.latencyMs,
+              version: matched.version ?? addon.version ?? null,
+            };
+          })
+        );
+      } catch {
+        // silent background check failure
+      } finally {
+        setTestLoading(false);
+      }
+    },
+    [adminPassword]
+  );
+
+  useEffect(() => {
+    if (!adminPassword || !autoCheckEnabled) return;
+    const timer = setInterval(() => {
+      if (upstreamsRef.current.length > 0) {
+        void runUpstreamTests();
+      }
+    }, 60_000);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [adminPassword, autoCheckEnabled, runUpstreamTests]);
 
   const handleDiscoverAndAdd = async () => {
     if (!adminPassword || !rawInput.trim()) return;
@@ -469,18 +561,59 @@ export function UpstreamAddonsSection({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void loadUpstreams()}
-          disabled={loadingList}
-          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface)] disabled:opacity-50"
-        >
-          <IconRefresh
-            className={`h-3.5 w-3.5 ${loadingList ? "animate-spin" : ""}`}
-          />
-          <span>Muat Ulang</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void runUpstreamTests()}
+            disabled={testLoading || upstreams.length === 0}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface)] disabled:opacity-50"
+          >
+            <IconActivity
+              className={`h-3.5 w-3.5 ${testLoading ? "animate-pulse" : ""}`}
+            />
+            <span>{testLoading ? "Menguji..." : "Test Semua Upstream"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAutoCheckEnabled((prev) => !prev)}
+            aria-pressed={autoCheckEnabled}
+            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+              autoCheckEnabled
+                ? "border-[var(--status-ok-border)] bg-[var(--status-ok-bg)] text-[var(--status-ok-text)]"
+                : "border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-muted)]"
+            }`}
+          >
+            <span>Auto-Cek 60d: {autoCheckEnabled ? "On" : "Off"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void loadUpstreams()}
+            disabled={loadingList}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface)] disabled:opacity-50"
+          >
+            <IconRefresh
+              className={`h-3.5 w-3.5 ${loadingList ? "animate-spin" : ""}`}
+            />
+            <span>Muat Ulang</span>
+          </button>
+        </div>
       </div>
+
+      {lastTestedAt && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-1.5 font-mono text-[11px] text-[var(--text-secondary)]">
+          <span>
+            Terakhir diuji:{" "}
+            {new Date(lastTestedAt).toLocaleTimeString("id-ID")}
+          </span>
+          <span>
+            {autoCheckEnabled
+              ? "Auto-Cek 60d aktif"
+              : "Auto-Cek 60d nonaktif"}
+          </span>
+        </div>
+      )}
 
       {/* Copy-Paste Instan Box */}
       <div className="mt-4 space-y-3">
@@ -601,6 +734,23 @@ export function UpstreamAddonsSection({
                       {addon.version && (
                         <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-muted)]">
                           v{addon.version}
+                        </span>
+                      )}
+                      {testResultsById[addon.id]?.searchOk !== undefined && (
+                        <span
+                          className={`rounded border px-1.5 py-0.5 font-mono text-[10px] ${
+                            testResultsById[addon.id]?.searchOk
+                              ? "border-[var(--status-ok-border)] bg-[var(--status-ok-bg)] text-[var(--status-ok-text)]"
+                              : "border-[var(--status-warn-border)] bg-[var(--status-warn-bg)] text-[var(--status-warn-text)]"
+                          }`}
+                        >
+                          Search:{" "}
+                          {testResultsById[addon.id]?.searchOk ? "OK" : "Fail"}
+                        </span>
+                      )}
+                      {testResultsById[addon.id]?.circuitOpen && (
+                        <span className="rounded border border-[var(--status-warn-border)] bg-[var(--status-warn-bg)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--status-warn-text)]">
+                          Circuit Open
                         </span>
                       )}
                     </div>

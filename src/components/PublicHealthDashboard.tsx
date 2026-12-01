@@ -110,6 +110,11 @@ export function PublicHealthDashboard({
             <p className="mt-1 text-xs text-[var(--text-secondary)]">
               Automatic 4s abort &amp; 429 bypass
             </p>
+            {data?.upstreams && (
+              <p className="mt-1.5 font-mono text-[11px] text-[var(--text-primary)]">
+                Fallback Upstreams: {data.upstreams.healthy}/{data.upstreams.enabled} Aktif
+              </p>
+            )}
           </div>
 
           <div className="noir-panel rounded-xl border border-[var(--border-hairline)] p-4">

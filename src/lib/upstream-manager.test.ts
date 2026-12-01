@@ -8,7 +8,9 @@ const {
   discoverUpstreams,
   extractAndNormalizeAddonUrls,
   extractSafePathLabel,
+  getSanitizedUpstreamSummary,
   resolveFromUpstreams,
+  testConfiguredUpstreams,
 } = require("./upstream-manager.ts") as typeof import("./upstream-manager");
 
 const originalFetch = globalThis.fetch;
@@ -23,8 +25,12 @@ afterEach(() => {
   }
   const g = globalThis as unknown as {
     __mendutUpstreamBreaker?: Map<string, unknown>;
+    __mendutUpstreamSummaryCache?: unknown;
+    __mendutUpstreamSummaryInFlight?: unknown;
   };
   g.__mendutUpstreamBreaker?.clear();
+  delete g.__mendutUpstreamSummaryCache;
+  delete g.__mendutUpstreamSummaryInFlight;
 });
 
 describe("extractAndNormalizeAddonUrls", () => {
@@ -231,5 +237,90 @@ describe("resolveFromUpstreams", () => {
     assert.deepEqual(calledUrls, [
       "https://u2.example/a/tok2/qobuz/search?q=test",
     ]);
+  });
+});
+
+describe("testConfiguredUpstreams & getSanitizedUpstreamSummary", () => {
+  it("probes healthy and unreachable upstreams, resets open circuit breaker when healthy, and exposes zero URLs/tokens in summary", async () => {
+    const upstreams = [
+      {
+        id: "u1",
+        label: "Healthy Upstream",
+        baseUrl: "https://healthy.example/a/secret_tok_1/tidal",
+        enabled: true,
+        supportsSearch: true,
+        priority: 1,
+      },
+      {
+        id: "u2",
+        label: "Down Upstream",
+        baseUrl: "https://down.example/a/secret_tok_2/qobuz",
+        enabled: true,
+        supportsSearch: false,
+        priority: 2,
+      },
+      {
+        id: "u3",
+        label: "Disabled Upstream",
+        baseUrl: "https://disabled.example/a/secret_tok_3/deezer",
+        enabled: false,
+        supportsSearch: false,
+        priority: 3,
+      },
+    ];
+    process.env.UPSTREAM_ADDONS = JSON.stringify(upstreams);
+
+    const g = globalThis as unknown as {
+      __mendutUpstreamBreaker?: Map<string, { failures: number; openUntil: number }>;
+    };
+    g.__mendutUpstreamBreaker = new Map([
+      [
+        "https://healthy.example/a/secret_tok_1/tidal",
+        { failures: 3, openUntil: Date.now() + 60_000 },
+      ],
+    ]);
+
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith("https://healthy.example")) {
+        if (url.includes("/manifest.json")) {
+          return new Response(JSON.stringify({ name: "Healthy", version: "2.0.0" }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        if (url.includes("/search")) {
+          return new Response(JSON.stringify({ tracks: [{ id: "1" }] }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+      }
+      return new Response("Bad Gateway", { status: 502 });
+    }) as typeof fetch;
+
+    const results = await testConfiguredUpstreams(upstreams.slice(0, 2), {
+      testSearch: true,
+    });
+    assert.equal(results.length, 2);
+    assert.equal(results[0].status, "healthy");
+    assert.equal(results[0].version, "2.0.0");
+    assert.equal(results[0].searchOk, true);
+    assert.equal(results[0].circuitOpen, false);
+
+    assert.equal(results[1].status, "unreachable");
+
+    const summary = await getSanitizedUpstreamSummary({ forceRefresh: true });
+    assert.equal(summary.total, 3);
+    assert.equal(summary.enabled, 2);
+    assert.equal(summary.healthy, 1);
+    assert.equal(summary.unreachable, 1);
+    assert.ok(typeof summary.lastCheckedAt === "string");
+
+    const serialized = JSON.stringify(summary);
+    assert.ok(!serialized.includes("healthy.example"));
+    assert.ok(!serialized.includes("down.example"));
+    assert.ok(!serialized.includes("secret_tok_1"));
+    assert.ok(!serialized.includes("secret_tok_2"));
   });
 });

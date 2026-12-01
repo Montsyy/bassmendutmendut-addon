@@ -4,6 +4,7 @@ import { jsonResponse, optionsResponse } from "@/lib/http";
 import { resolveAdminManifestKey } from "@/lib/manifest-auth";
 import { getBaseUrl } from "@/lib/origin";
 import { getPoolStatus } from "@/lib/tidal-pool";
+import { APP_VERSION } from "@/lib/version";
 
 export const runtime = "nodejs";
 
@@ -36,7 +37,7 @@ export async function GET(req: NextRequest) {
       addon: {
         id: "tech.mendut.bassnyamendutmendut",
         name: "bassnyamendutmendut",
-        version: "5.1.0",
+        version: APP_VERSION,
       },
       origin,
       baseUrl,

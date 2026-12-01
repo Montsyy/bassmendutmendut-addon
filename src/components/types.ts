@@ -143,8 +143,16 @@ export interface PublicAccountHealth {
   detail: string;
 }
 
+export interface PublicUpstreamSummary {
+  total: number;
+  enabled: number;
+  healthy: number;
+  unreachable: number;
+  lastCheckedAt: string | null;
+}
+
 export interface PublicStatusResponse {
-  version: "5.1.0" | string;
+  version: string;
   system: {
     status: PublicSystemStatus;
     region: string;
@@ -170,6 +178,7 @@ export interface PublicStatusResponse {
     bypassedSlotsCount: number;
   };
   accounts: PublicAccountHealth[];
+  upstreams?: PublicUpstreamSummary;
 }
 
 export type UpstreamStatus = "healthy" | "unreachable" | "unknown";
@@ -197,4 +206,15 @@ export interface DiscoveredUpstream {
   lastStatus?: UpstreamStatus;
   latencyMs?: number | null;
   error?: string;
+}
+
+export interface UpstreamTestResult {
+  id: string;
+  label: string;
+  status: "healthy" | "unreachable";
+  latencyMs: number | null;
+  version?: string | null;
+  searchOk?: boolean;
+  circuitOpen: boolean;
+  checkedAt: string;
 }

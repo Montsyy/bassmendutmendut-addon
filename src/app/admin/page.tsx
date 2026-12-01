@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AdminPanel } from "@/components/AdminPanel";
 import { IconArrowLeft, IconLock } from "@/components/icons";
+import { APP_VERSION } from "@/lib/version";
 
 export default function AdminPage() {
   return (
@@ -13,7 +14,7 @@ export default function AdminPage() {
                 bassnyamendutmendut / admin
               </h1>
               <span className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--text-secondary)]">
-                v5.1.0
+                v{APP_VERSION}
               </span>
               <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[var(--text-secondary)]">
                 <IconLock className="h-3 w-3 text-[var(--text-muted)]" />

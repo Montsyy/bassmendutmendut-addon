@@ -6,6 +6,7 @@ import {
   privateAddonForbiddenResponse,
 } from "@/lib/manifest-auth";
 import { getBaseUrl } from "@/lib/origin";
+import { APP_VERSION } from "@/lib/version";
 
 export const runtime = "nodejs";
 
@@ -45,8 +46,9 @@ export async function GET(
   const manifest = {
     id: "tech.mendut.bassnyamendutmendut",
     name: "bassnyamendutmendut",
-    version: "4.4.0",
-    description: "Zero-proxy Tidal Strict FLAC (16-bit & 24-bit) BitChord addon",
+    version: APP_VERSION,
+    description:
+      "Zero-proxy Tidal Best-Available (Hi-Res -> Lossless -> AAC) BitChord addon with Upstream Failover",
     origin: scopedOrigin,
     homepage: scopedOrigin,
     resources: ["search", "stream"],
@@ -62,11 +64,19 @@ export async function GET(
         options: [
           {
             value: "max",
-            label: "Hi-Res FLAC (24-bit / up to 192 kHz)",
+            label: "Best Available / Hi-Res FLAC (up to 24-bit / 192 kHz)",
           },
           {
             value: "lossless",
             label: "CD Lossless (16-bit / 44.1 kHz FLAC)",
+          },
+          {
+            value: "high",
+            label: "High (320 kbps AAC)",
+          },
+          {
+            value: "low",
+            label: "Low (96 kbps AAC)",
           },
         ],
       },

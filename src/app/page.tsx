@@ -6,6 +6,7 @@ import { PublicHealthDashboard } from "@/components/PublicHealthDashboard";
 import { getSystemStatusMeta } from "@/components/health-utils";
 import { IconLock, IconShield } from "@/components/icons";
 import type { PublicStatusResponse } from "@/components/types";
+import { APP_VERSION } from "@/lib/version";
 
 export default function HomePage() {
   const [statusData, setStatusData] = useState<PublicStatusResponse | null>(
@@ -72,7 +73,7 @@ export default function HomePage() {
   );
   const versionLabel = statusData?.version
     ? `v${statusData.version}`
-    : "v5.1.0";
+    : `v${APP_VERSION}`;
 
   return (
     <div className="min-h-screen pb-16">

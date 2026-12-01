@@ -27,10 +27,30 @@ export interface UpstreamResolutionResult<T> {
   upstreamLabel: string;
 }
 
+export interface UpstreamTestResult {
+  id: string;
+  label: string;
+  status: "healthy" | "unreachable";
+  latencyMs: number;
+  version?: string;
+  searchOk?: boolean;
+  circuitOpen: boolean;
+  checkedAt: string;
+}
+
+export interface PublicUpstreamSummary {
+  total: number;
+  enabled: number;
+  healthy: number;
+  unreachable: number;
+  lastCheckedAt: string | null;
+}
+
 const DISCOVERY_TIMEOUT_MS = 3000;
 const UPSTREAM_REQUEST_TIMEOUT_MS = 3000;
 const CIRCUIT_BREAKER_THRESHOLD = 3;
 const CIRCUIT_BREAKER_COOLDOWN_MS = 60_000;
+const UPSTREAM_SUMMARY_CACHE_TTL_MS = 60_000;
 
 const KNOWN_SOURCE_LABELS: Record<string, string> = {
   tidal: "Tidal",
@@ -85,6 +105,11 @@ interface CircuitBreakerEntry {
 
 const globalForUpstreams = globalThis as unknown as {
   __mendutUpstreamBreaker?: Map<string, CircuitBreakerEntry>;
+  __mendutUpstreamSummaryCache?: {
+    data: PublicUpstreamSummary;
+    expiresAt: number;
+  } | null;
+  __mendutUpstreamSummaryInFlight?: Promise<PublicUpstreamSummary> | null;
 };
 
 function getCircuitBreakerMap(): Map<string, CircuitBreakerEntry> {
@@ -602,4 +627,165 @@ export async function resolveFromUpstreams<T = Record<string, unknown>>(options:
   }
 
   return null;
+}
+
+async function probeUpstreamSearch(baseUrl: string): Promise<boolean> {
+  const searchUrl = buildUpstreamUrl(
+    baseUrl,
+    "/search?q=Daft+Punk+Get+Lucky&type=tracks&limit=1"
+  );
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), DISCOVERY_TIMEOUT_MS);
+
+  try {
+    const res = await fetch(searchUrl, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      signal: controller.signal,
+      cache: "no-store",
+    });
+    if (!res.ok) return false;
+    const data: unknown = await res.json();
+    if (!data || typeof data !== "object") return false;
+    const record = data as Record<string, unknown>;
+    return Array.isArray(record.tracks) || Array.isArray(record.items);
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Probes configured upstreams in parallel (3s timeout each), optionally testing
+ * `/search` on `supportsSearch` upstreams, and updates circuit breaker state.
+ */
+export async function testConfiguredUpstreams(
+  upstreams?: UpstreamAddon[],
+  options?: { testSearch?: boolean }
+): Promise<UpstreamTestResult[]> {
+  const targets = upstreams ?? loadUpstreamAddons();
+  if (targets.length === 0) return [];
+
+  const testSearch = options?.testSearch === true;
+  const checkedAt = new Date().toISOString();
+
+  const settled = await Promise.allSettled(
+    targets.map(async (addon): Promise<UpstreamTestResult> => {
+      const probe = await probeSingleUpstream(addon.baseUrl);
+      let searchOk: boolean | undefined;
+
+      if (probe.status === "healthy") {
+        if (testSearch && addon.supportsSearch) {
+          searchOk = await probeUpstreamSearch(addon.baseUrl);
+        }
+        recordUpstreamSuccess(addon.baseUrl);
+      } else {
+        recordUpstreamFailure(addon.baseUrl);
+      }
+
+      return {
+        id: addon.id,
+        label: addon.label,
+        status: probe.status,
+        latencyMs: probe.latencyMs,
+        ...(probe.version ? { version: probe.version } : {}),
+        ...(searchOk !== undefined ? { searchOk } : {}),
+        circuitOpen: isCircuitOpen(addon.baseUrl),
+        checkedAt,
+      };
+    })
+  );
+
+  return settled.map((entry, idx) => {
+    if (entry.status === "fulfilled") {
+      return entry.value;
+    }
+    const addon = targets[idx];
+    recordUpstreamFailure(addon.baseUrl);
+    return {
+      id: addon.id,
+      label: addon.label,
+      status: "unreachable",
+      latencyMs: DISCOVERY_TIMEOUT_MS,
+      circuitOpen: isCircuitOpen(addon.baseUrl),
+      checkedAt,
+    };
+  });
+}
+
+/**
+ * Returns a 60s-cached sanitized summary of configured upstreams with ZERO
+ * URLs, hostnames, or tokens exposed.
+ */
+export async function getSanitizedUpstreamSummary(options?: {
+  forceRefresh?: boolean;
+}): Promise<PublicUpstreamSummary> {
+  const forceRefresh = options?.forceRefresh === true;
+  const now = Date.now();
+
+  if (
+    !forceRefresh &&
+    globalForUpstreams.__mendutUpstreamSummaryCache &&
+    globalForUpstreams.__mendutUpstreamSummaryCache.expiresAt > now
+  ) {
+    return globalForUpstreams.__mendutUpstreamSummaryCache.data;
+  }
+
+  if (!forceRefresh && globalForUpstreams.__mendutUpstreamSummaryInFlight) {
+    return globalForUpstreams.__mendutUpstreamSummaryInFlight;
+  }
+
+  const runProbe = async (): Promise<PublicUpstreamSummary> => {
+    const all = loadUpstreamAddons();
+    const enabledList = all.filter((a) => a.enabled);
+    if (all.length === 0) {
+      return {
+        total: 0,
+        enabled: 0,
+        healthy: 0,
+        unreachable: 0,
+        lastCheckedAt: null,
+      };
+    }
+
+    if (enabledList.length === 0) {
+      return {
+        total: all.length,
+        enabled: 0,
+        healthy: 0,
+        unreachable: 0,
+        lastCheckedAt: new Date().toISOString(),
+      };
+    }
+
+    const results = await testConfiguredUpstreams(enabledList, {
+      testSearch: false,
+    });
+    const healthy = results.filter((r) => r.status === "healthy").length;
+    const unreachable = results.length - healthy;
+
+    return {
+      total: all.length,
+      enabled: enabledList.length,
+      healthy,
+      unreachable,
+      lastCheckedAt: results[0]?.checkedAt ?? new Date().toISOString(),
+    };
+  };
+
+  const promise = runProbe()
+    .then((data) => {
+      globalForUpstreams.__mendutUpstreamSummaryCache = {
+        data,
+        expiresAt: Date.now() + UPSTREAM_SUMMARY_CACHE_TTL_MS,
+      };
+      return data;
+    })
+    .finally(() => {
+      globalForUpstreams.__mendutUpstreamSummaryInFlight = null;
+    });
+
+  globalForUpstreams.__mendutUpstreamSummaryInFlight = promise;
+  return promise;
 }

@@ -3,6 +3,7 @@ import { ADMIN_CORS_HEADERS, requireAdminAuth } from "@/lib/admin-auth";
 import { errorResponse, jsonResponse, optionsResponse } from "@/lib/http";
 import { resolveAdminManifestKey } from "@/lib/manifest-auth";
 import { getBaseUrl } from "@/lib/origin";
+import { APP_VERSION } from "@/lib/version";
 
 export const runtime = "nodejs";
 
@@ -32,7 +33,7 @@ export async function GET(req: NextRequest) {
   return jsonResponse(
     {
       name: "bassnyamendutmendut",
-      version: "5.1.0",
+      version: APP_VERSION,
       origin,
       manifestKey: resolved.key,
       baseUrl,
