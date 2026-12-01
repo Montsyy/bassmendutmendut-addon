@@ -6,7 +6,6 @@ import {
   privateAddonForbiddenResponse,
 } from "@/lib/manifest-auth";
 import { getBaseUrl } from "@/lib/origin";
-import { APP_VERSION } from "@/lib/version";
 
 export const runtime = "nodejs";
 
@@ -46,9 +45,8 @@ export async function GET(
   const manifest = {
     id: "tech.mendut.bassnyamendutmendut",
     name: "bassnyamendutmendut",
-    version: APP_VERSION,
-    description:
-      "Zero-proxy Tidal Best-Available (Hi-Res -> Lossless -> AAC) BitChord addon with Upstream Failover",
+    version: "5.2.0",
+    description: "Zero-proxy Tidal Hi-Res & Lossless BitChord addon",
     origin: scopedOrigin,
     homepage: scopedOrigin,
     resources: ["search", "stream"],
@@ -59,19 +57,24 @@ export async function GET(
       {
         key: "quality",
         type: "select",
+        label: "Audio quality",
         default: "max",
         options: [
           {
-            label: "Maximum (up to 24-bit Hi-Res)",
             value: "max",
+            label: "Hi-Res & Dolby Atmos (24-bit / 192 kHz FLAC)",
           },
           {
-            label: "High",
+            value: "lossless",
+            label: "CD Lossless (16-bit / 44.1 kHz FLAC)",
+          },
+          {
             value: "high",
+            label: "High Fidelity (320 kbps AAC)",
           },
           {
-            label: "Low",
             value: "low",
+            label: "Data Saver (96 kbps AAC)",
           },
         ],
       },

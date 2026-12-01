@@ -1,9 +1,8 @@
 import type { Metadata, Viewport } from "next";
-import { APP_VERSION } from "@/lib/version";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: `bassnyamendutmendut v${APP_VERSION} - Private Tidal BitChord Addon`,
+  title: "bassnyamendutmendut v5.2.0 - Private Tidal BitChord Addon",
   description:
     "Private admin-only Tidal Hi-Res and Lossless BitChord addon with read-only public health telemetry, multi-account round-robin failover, and zero-proxy direct CDN streaming.",
 };

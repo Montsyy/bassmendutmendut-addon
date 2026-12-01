@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { APP_VERSION } from "@/lib/version";
 import {
   IconAlertCircle,
   IconCheck,
@@ -51,7 +50,7 @@ export function ManifestStatusPanel({
 
   const baseUrl = manifest?.baseUrl ?? "";
   const manifestUrl = manifest?.manifestUrl ?? "";
-  const versionLabel = manifest?.version ? `v${manifest.version}` : `v${APP_VERSION}`;
+  const versionLabel = manifest?.version ? `v${manifest.version}` : "v5.2.0";
 
   return (
     <section

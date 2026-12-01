@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AudioPlayerBar, type ActivePlayback } from "./AudioPlayerBar";
 import { CatalogBrowser } from "./CatalogBrowser";
 import { ManifestStatusPanel } from "./ManifestStatusPanel";
-import { UpstreamAddonsSection } from "./UpstreamAddonsSection";
 import {
   IconActivity,
   IconAlertCircle,
@@ -1905,8 +1904,6 @@ export function AdminPanel() {
           </div>
         )}
       </section>
-
-      <UpstreamAddonsSection adminPassword={adminPassword} />
       </div>
 
       {/* Tab 2: Authenticated Catalog Search, Player & Direct Download */}

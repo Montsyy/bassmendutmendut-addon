@@ -64,7 +64,7 @@ export function CatalogBrowser({
 }: CatalogBrowserProps) {
   const [query, setQuery] = useState("");
   const [searchType, setSearchType] = useState<SearchType>("tracks");
-  const [quality, setQuality] = useState<UiQualityTier>("HI_RES_LOSSLESS");
+  const [quality, setQuality] = useState<UiQualityTier>("LOSSLESS");
   const [loading, setLoading] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -488,12 +488,11 @@ export function CatalogBrowser({
               onChange={(e) => setQuality(e.target.value as UiQualityTier)}
               className="min-h-[44px] w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 text-sm font-medium text-[var(--text-primary)]"
             >
-              <option value="HI_RES_LOSSLESS">
-                Auto / Best Available (Hi-Res)
-              </option>
-              <option value="LOSSLESS">LOSSLESS (16-bit FLAC)</option>
               <option value="HIGH">HIGH (320 kbps AAC)</option>
-              <option value="LOW">LOW (96 kbps AAC)</option>
+              <option value="LOSSLESS">LOSSLESS (16-bit FLAC)</option>
+              <option value="HI_RES_LOSSLESS">
+                HI_RES_LOSSLESS (24-bit FLAC)
+              </option>
             </select>
           </div>
 
@@ -545,8 +544,8 @@ export function CatalogBrowser({
             Search the Tidal catalog
           </p>
           <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            Inspect normalized metadata, play FLAC audio directly from CDN, or
-            save tagged FLAC files in your browser.
+            Inspect normalized metadata, play audio directly from CDN, or save
+            tagged FLAC and M4A files in your browser.
           </p>
         </div>
       )}

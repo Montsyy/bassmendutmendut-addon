@@ -1,14 +1,13 @@
 {
   "name": "bassnyamendutmendut",
-  "version": "5.1.0",
+  "version": "5.2.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint src",
-    "typecheck": "tsc --noEmit",
-    "test": "node --test src/lib/upstream-manager.test.ts src/lib/direct-search.test.ts src/lib/best-available-cascade.test.ts"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "next": "^16.0.0",

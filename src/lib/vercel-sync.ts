@@ -3,11 +3,6 @@ import {
   loadTidalAccounts,
   type TidalAccountConfig,
 } from "@/lib/tidal-pool";
-import {
-  loadUpstreamAddons,
-  validateUpstreamAddons,
-  type UpstreamAddon,
-} from "@/lib/upstream-manager";
 
 const VERCEL_API_BASE = "https://api.vercel.com";
 const VERCEL_TIMEOUT_MS = 10_000;
@@ -44,12 +39,18 @@ function readVercelConfig(): {
   return { vercelToken, projectId, teamId, teamQuery };
 }
 
-async function fetchVercelEnvArrayByKey(
-  envKey: string,
+/**
+ * Fetches the latest TIDAL_ACCOUNTS directly from Vercel's env API (decrypted)
+ * so that concurrent or recent updates aren't overwritten by stale process.env.
+ * Falls back to loadTidalAccounts() when Vercel credentials are unavailable or fail.
+ */
+export async function fetchLatestAccountsFromVercel(
   signal?: AbortSignal
-): Promise<unknown[] | null> {
+): Promise<TidalAccountConfig[]> {
   const config = readVercelConfig();
-  if (!config) return null;
+  if (!config) {
+    return loadTidalAccounts();
+  }
 
   const { vercelToken, projectId, teamQuery } = config;
   const controller = new AbortController();
@@ -73,7 +74,9 @@ async function fetchVercelEnvArrayByKey(
       cache: "no-store",
     });
 
-    if (!res.ok) return null;
+    if (!res.ok) {
+      return loadTidalAccounts();
+    }
 
     const data = (await res.json()) as {
       envs?: Array<{
@@ -85,9 +88,11 @@ async function fetchVercelEnvArrayByKey(
 
     const envs = Array.isArray(data.envs) ? data.envs : [];
     const matching = envs.filter(
-      (item) => item.key === envKey && typeof item.value === "string"
+      (item) => item.key === "TIDAL_ACCOUNTS" && typeof item.value === "string"
     );
-    if (matching.length === 0) return null;
+    if (matching.length === 0) {
+      return loadTidalAccounts();
+    }
 
     const prodEnv =
       matching.find(
@@ -96,59 +101,26 @@ async function fetchVercelEnvArrayByKey(
       ) ?? matching[0];
 
     const parsed: unknown = JSON.parse(prodEnv.value ?? "[]");
-    return Array.isArray(parsed) ? parsed : null;
+    if (!Array.isArray(parsed)) {
+      return loadTidalAccounts();
+    }
+
+    const accounts: TidalAccountConfig[] = [];
+    const seen = new Set<string>();
+    parsed.forEach((item, idx) => {
+      const coerced = coerceTidalAccount(item, `account-${idx + 1}`);
+      if (!coerced) return;
+      const fp = `${coerced.clientId}:${coerced.refreshToken}`;
+      if (seen.has(fp)) return;
+      seen.add(fp);
+      accounts.push(coerced);
+    });
+    return accounts;
   } catch {
-    return null;
+    return loadTidalAccounts();
   } finally {
     clearTimeout(timer);
   }
-}
-
-/**
- * Fetches the latest TIDAL_ACCOUNTS directly from Vercel's env API (decrypted)
- * so that concurrent or recent updates aren't overwritten by stale process.env.
- * Falls back to loadTidalAccounts() when Vercel credentials are unavailable or fail.
- */
-export async function fetchLatestAccountsFromVercel(
-  signal?: AbortSignal
-): Promise<TidalAccountConfig[]> {
-  const parsed = await fetchVercelEnvArrayByKey("TIDAL_ACCOUNTS", signal);
-  if (!parsed) {
-    return loadTidalAccounts();
-  }
-
-  const accounts: TidalAccountConfig[] = [];
-  const seen = new Set<string>();
-  parsed.forEach((item, idx) => {
-    const coerced = coerceTidalAccount(item, `account-${idx + 1}`);
-    if (!coerced) return;
-    const fp = `${coerced.clientId}:${coerced.refreshToken}`;
-    if (seen.has(fp)) return;
-    seen.add(fp);
-    accounts.push(coerced);
-  });
-  return accounts;
-}
-
-/**
- * Fetches the latest UPSTREAM_ADDONS from Vercel's env API (decrypted),
- * falling back to loadUpstreamAddons() from process.env when unavailable.
- */
-export async function fetchLatestUpstreamsFromVercel(
-  signal?: AbortSignal
-): Promise<{ upstreams: UpstreamAddon[]; source: "vercel" | "env" }> {
-  const parsed = await fetchVercelEnvArrayByKey("UPSTREAM_ADDONS", signal);
-  if (!parsed) {
-    return {
-      upstreams: loadUpstreamAddons(),
-      source: "env",
-    };
-  }
-
-  return {
-    upstreams: validateUpstreamAddons(parsed).upstreams,
-    source: "vercel",
-  };
 }
 
 /**
@@ -193,10 +165,12 @@ export function removeAccountsFromPool(
   return existing.filter((acc) => !removeSet.has(acc.id));
 }
 
-async function upsertVercelEnvAndRedeploy(
-  envKey: string,
-  envValue: string,
-  itemCount: number,
+/**
+ * Upserts TIDAL_ACCOUNTS env var on Vercel and triggers a production redeploy.
+ * Returns null if Vercel credentials are not configured.
+ */
+export async function syncAccountsToVercel(
+  accounts: TidalAccountConfig[],
   signal?: AbortSignal
 ): Promise<VercelSyncResult | null> {
   const config = readVercelConfig();
@@ -223,8 +197,8 @@ async function upsertVercelEnvAndRedeploy(
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        key: envKey,
-        value: envValue,
+        key: "TIDAL_ACCOUNTS",
+        value: JSON.stringify(accounts),
         type: "encrypted",
         target: ["production", "preview"],
       }),
@@ -252,7 +226,7 @@ async function upsertVercelEnvAndRedeploy(
         envUpdated: false,
         redeployTriggered: false,
         deploymentId: null,
-        accountCount: itemCount,
+        accountCount: accounts.length,
         message: detail,
       };
     }
@@ -305,15 +279,16 @@ async function upsertVercelEnvAndRedeploy(
           };
           redeployTriggered = true;
           deploymentId = deployData.id ?? deployData.uid ?? null;
-          redeployDetail = `${envKey} synced and redeploy triggered.`;
+          redeployDetail = "TIDAL_ACCOUNTS synced and redeploy triggered.";
         } else {
-          redeployDetail = `${envKey} synced, but redeploy failed (${deployRes.status}).`;
+          redeployDetail = `TIDAL_ACCOUNTS synced, but redeploy failed (${deployRes.status}).`;
         }
       } else {
-        redeployDetail = `${envKey} synced, but no existing deployment was found to redeploy.`;
+        redeployDetail =
+          "TIDAL_ACCOUNTS synced, but no existing deployment was found to redeploy.";
       }
     } else {
-      redeployDetail = `${envKey} synced, but listing deployments failed (${listRes.status}).`;
+      redeployDetail = `TIDAL_ACCOUNTS synced, but listing deployments failed (${listRes.status}).`;
     }
 
     return {
@@ -321,44 +296,12 @@ async function upsertVercelEnvAndRedeploy(
       envUpdated: true,
       redeployTriggered,
       deploymentId,
-      accountCount: itemCount,
+      accountCount: accounts.length,
       message: redeployDetail,
     };
   } finally {
     clearTimeout(timer);
   }
-}
-
-/**
- * Upserts TIDAL_ACCOUNTS env var on Vercel and triggers a production redeploy.
- * Returns null if Vercel credentials are not configured.
- */
-export async function syncAccountsToVercel(
-  accounts: TidalAccountConfig[],
-  signal?: AbortSignal
-): Promise<VercelSyncResult | null> {
-  return upsertVercelEnvAndRedeploy(
-    "TIDAL_ACCOUNTS",
-    JSON.stringify(accounts),
-    accounts.length,
-    signal
-  );
-}
-
-/**
- * Upserts UPSTREAM_ADDONS env var (encrypted) on Vercel and triggers a production redeploy.
- * Returns null if Vercel credentials are not configured.
- */
-export async function syncUpstreamsToVercel(
-  upstreams: UpstreamAddon[],
-  signal?: AbortSignal
-): Promise<VercelSyncResult | null> {
-  return upsertVercelEnvAndRedeploy(
-    "UPSTREAM_ADDONS",
-    JSON.stringify(upstreams),
-    upstreams.length,
-    signal
-  );
 }
 
 /**

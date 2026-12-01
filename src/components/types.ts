@@ -1,4 +1,4 @@
-export type UiQualityTier = "HI_RES_LOSSLESS" | "LOSSLESS" | "HIGH" | "LOW";
+export type UiQualityTier = "HIGH" | "LOSSLESS" | "HI_RES_LOSSLESS";
 
 export interface CoverArt {
   sm: string;
@@ -31,8 +31,6 @@ export interface NormalizedTrack {
   explicit: boolean;
   audioQuality: AudioQualityInfo;
   audioModes: string[];
-  mediaMetadata?: { tags: string[] };
-  isFlac?: boolean;
   coverArt: CoverArt | null;
   artworkURL: string | null;
   albumArtworkURL: string | null;
@@ -143,16 +141,8 @@ export interface PublicAccountHealth {
   detail: string;
 }
 
-export interface PublicUpstreamSummary {
-  total: number;
-  enabled: number;
-  healthy: number;
-  unreachable: number;
-  lastCheckedAt: string | null;
-}
-
 export interface PublicStatusResponse {
-  version: string;
+  version: "5.2.0" | string;
   system: {
     status: PublicSystemStatus;
     region: string;
@@ -178,43 +168,4 @@ export interface PublicStatusResponse {
     bypassedSlotsCount: number;
   };
   accounts: PublicAccountHealth[];
-  upstreams?: PublicUpstreamSummary;
-}
-
-export type UpstreamStatus = "healthy" | "unreachable" | "unknown";
-
-export interface UpstreamAddon {
-  id: string;
-  label: string;
-  baseUrl: string;
-  enabled: boolean;
-  supportsSearch: boolean;
-  priority: number;
-  version?: string | null;
-  lastStatus?: UpstreamStatus;
-  latencyMs?: number | null;
-}
-
-export interface DiscoveredUpstream {
-  id: string;
-  label: string;
-  baseUrl: string;
-  enabled: boolean;
-  supportsSearch: boolean;
-  priority: number;
-  version?: string | null;
-  lastStatus?: UpstreamStatus;
-  latencyMs?: number | null;
-  error?: string;
-}
-
-export interface UpstreamTestResult {
-  id: string;
-  label: string;
-  status: "healthy" | "unreachable";
-  latencyMs: number | null;
-  version?: string | null;
-  searchOk?: boolean;
-  circuitOpen: boolean;
-  checkedAt: string;
 }

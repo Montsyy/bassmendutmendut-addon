@@ -1,12 +1,10 @@
 import {
   TidalPoolError,
-  type TidalRequestContext,
+  TidalRequestContext,
   withTidalFailover,
-} from "./tidal-pool";
+} from "@/lib/tidal-pool";
 
 const TIDAL_API_BASE = "https://api.tidal.com/v1";
-
-export type CascadeQualityTier = "HI_RES_LOSSLESS" | "LOSSLESS" | "HIGH" | "LOW";
 
 export type QualityTier =
   | "LOW"
@@ -48,8 +46,6 @@ export interface NormalizedTrack {
   explicit: boolean;
   audioQuality: AudioQualityInfo;
   audioModes: string[];
-  mediaMetadata?: { tags: string[] };
-  isFlac?: boolean;
   coverArt: CoverArt | null;
   artworkURL: string | null;
   albumArtworkURL: string | null;
@@ -117,8 +113,6 @@ export interface AddonStream {
   url: string;
   format: string;
   quality: string;
-  description?: string;
-  mimeType?: string;
   codec: string;
   container: string;
   manifest: "none" | "dash" | "hls";
@@ -194,12 +188,14 @@ interface RawPlaybackInfo {
   sampleRate?: number | null;
 }
 
-const TIDAL_QUALITY_PLANS: Record<CascadeQualityTier, CascadeQualityTier[]> = {
-  HI_RES_LOSSLESS: ["HI_RES_LOSSLESS", "LOSSLESS", "HIGH", "LOW"],
-  LOSSLESS: ["LOSSLESS", "HIGH", "LOW"],
+const TIDAL_QUALITY_PLANS: Record<Exclude<QualityTier, "DOLBY_ATMOS">, string[]> = {
+  HI_RES_LOSSLESS: ["HI_RES_LOSSLESS", "LOSSLESS", "HIGH"],
+  LOSSLESS: ["LOSSLESS", "HIGH"],
   HIGH: ["HIGH", "LOW"],
   LOW: ["LOW"],
 };
+
+const ATMOS_QUALITY_PLAN = ["LOSSLESS", "HIGH", "LOW", "HI_RES_LOSSLESS"];
 
 export function stripTidalPrefix(rawId: string): string {
   const decoded = decodeURIComponent(rawId).trim();
@@ -219,22 +215,31 @@ export function assertNumericId(rawId: string): string {
 
 export function normalizeQualityTier(
   raw?: string | null
-): CascadeQualityTier {
+): Exclude<QualityTier, "DOLBY_ATMOS"> {
   const val = (raw ?? "max").trim().toLowerCase();
-  if (val === "low" || val === "96" || val === "min") {
-    return "LOW";
+  if (
+    val === "max" ||
+    val === "hires" ||
+    val === "hi_res" ||
+    val === "hi_res_lossless" ||
+    val === "hires_lossless" ||
+    val === "hi-res"
+  ) {
+    return "HI_RES_LOSSLESS";
+  }
+  if (val === "lossless" || val === "cd") {
+    return "LOSSLESS";
   }
   if (
     val === "high" ||
     val === "320" ||
     val === "normal" ||
-    val === "standard" ||
-    val === "128"
+    val === "standard"
   ) {
     return "HIGH";
   }
-  if (val === "lossless" || val === "cd") {
-    return "LOSSLESS";
+  if (val === "low" || val === "96" || val === "128" || val === "min") {
+    return "LOW";
   }
   return "HI_RES_LOSSLESS";
 }
@@ -295,22 +300,14 @@ function inferTrackAudioQuality(item: RawTidalTrack): {
   audioModes: string[];
   format: string;
 } {
-  const tags = (item.mediaMetadata?.tags ?? []).map((t) =>
-    t.trim().toUpperCase()
-  );
-  const audioModes =
-    Array.isArray(item.audioModes) && item.audioModes.length > 0
-      ? item.audioModes
-      : ["STEREO"];
-  const hasStereo = audioModes.some(
-    (m) => m.trim().toUpperCase() === "STEREO"
-  );
-  const isAtmosOnly =
-    audioModes.some((m) => m.trim().toUpperCase() === "DOLBY_ATMOS") &&
-    !hasStereo;
-  const rawQuality = (item.audioQuality ?? "").trim().toUpperCase();
+  const tags = item.mediaMetadata?.tags ?? [];
+  const audioModes = Array.isArray(item.audioModes) && item.audioModes.length > 0
+    ? item.audioModes
+    : ["STEREO"];
+  const isAtmos = audioModes.includes("DOLBY_ATMOS");
+  const rawQuality = (item.audioQuality ?? "").toUpperCase();
 
-  if (isAtmosOnly) {
+  if (isAtmos) {
     return {
       info: {
         tier: "DOLBY_ATMOS",
@@ -420,12 +417,6 @@ export function normalizeTrack(item: RawTidalTrack): NormalizedTrack {
     null;
   const coverArt = deriveCoverArt(item.album?.cover);
   const inferred = inferTrackAudioQuality(item);
-  const mediaTags = Array.isArray(item.mediaMetadata?.tags)
-    ? item.mediaMetadata.tags.filter((t): t is string => typeof t === "string")
-    : [];
-  const isFlac =
-    inferred.info.tier === "HI_RES_LOSSLESS" ||
-    inferred.info.tier === "LOSSLESS";
 
   return {
     id,
@@ -446,8 +437,6 @@ export function normalizeTrack(item: RawTidalTrack): NormalizedTrack {
     explicit: Boolean(item.explicit),
     audioQuality: inferred.info,
     audioModes: inferred.audioModes,
-    mediaMetadata: { tags: mediaTags },
-    isFlac,
     coverArt,
     artworkURL: coverArt?.md ?? null,
     albumArtworkURL: coverArt?.lg ?? null,
@@ -549,137 +538,91 @@ async function tidalGet<T>(
   );
 }
 
-async function fetchTrackSearch(
-  query: string,
-  limit: number
-): Promise<NormalizedTrack[]> {
-  const data = await tidalGet<{ items?: RawTidalTrack[] }>("/search/tracks", {
-    query,
-    limit,
-  });
-
-  return (data.items ?? [])
-    .map(normalizeTrack)
-    .filter((t) => t.id.length > 0 && t.title.length > 0);
+function normalizeMatchText(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
-/**
- * Lightly normalizes whitespace for a direct Tidal search query while
- * preserving '-', '&', '(feat. ...)', and standard symbols.
- */
-export function buildDirectSearchQuery(options: {
-  query?: string;
-  title?: string;
-  artist?: string;
-}): string {
-  const title = options.title?.replace(/\s+/g, " ").trim() ?? "";
-  const artist = options.artist?.replace(/\s+/g, " ").trim() ?? "";
-  if (title || artist) {
-    return [title, artist].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
-  }
-  return (options.query ?? "").replace(/\s+/g, " ").trim();
-}
+const VARIANT_KEYWORDS = [
+  "live",
+  "remix",
+  "instrumental",
+  "karaoke",
+  "acapella",
+  "a cappella",
+  "radio edit",
+  "sped up",
+  "slowed",
+];
 
-/**
- * Reorders direct Tidal search candidates for metadata resolution without
- * disqualifying or dropping any results.
- * Prioritizes exact ISRC match (when provided) and closest duration within 30s.
- */
-export function pickBestDirectCandidate<
-  T extends { duration?: number | null; isrc?: string | null },
->(
-  tracks: T[],
-  options?: { durationSec?: number; isrc?: string }
-): T[] {
-  if (tracks.length <= 1) return tracks;
+function scoreTrackForRanking(
+  track: NormalizedTrack,
+  targetTitle?: string,
+  targetArtist?: string
+): number {
+  let score = 0;
+  const trackTitleNorm = normalizeMatchText(track.title);
+  const trackArtistNorm = normalizeMatchText(track.artist);
 
-  const targetIsrc = options?.isrc?.trim().toUpperCase() || "";
-  const targetDuration =
-    typeof options?.durationSec === "number" && options.durationSec > 0
-      ? options.durationSec
-      : null;
+  if (targetTitle) {
+    const tNorm = normalizeMatchText(targetTitle);
+    if (trackTitleNorm === tNorm) score += 100;
+    else if (trackTitleNorm.startsWith(tNorm)) score += 60;
+    else if (trackTitleNorm.includes(tNorm)) score += 30;
 
-  if (!targetIsrc && targetDuration === null) {
-    return tracks;
+    for (const kw of VARIANT_KEYWORDS) {
+      if (trackTitleNorm.includes(kw) && !tNorm.includes(kw)) {
+        score -= 40;
+      }
+    }
   }
 
-  return tracks
-    .map((track, idx) => {
-      const isrcMatch =
-        targetIsrc.length > 0 &&
-        typeof track.isrc === "string" &&
-        track.isrc.trim().toUpperCase() === targetIsrc
-          ? 1
-          : 0;
-      const hasDuration =
-        targetDuration !== null &&
-        typeof track.duration === "number" &&
-        track.duration > 0;
-      const diff = hasDuration
-        ? Math.abs((track.duration as number) - (targetDuration as number))
-        : Infinity;
-      const withinBound = diff <= 30 ? 1 : 0;
+  if (targetArtist) {
+    const aNorm = normalizeMatchText(targetArtist);
+    if (
+      track.artists.some((a) => normalizeMatchText(a) === aNorm) ||
+      trackArtistNorm === aNorm
+    ) {
+      score += 80;
+    } else if (trackArtistNorm.includes(aNorm)) {
+      score += 40;
+    }
+  }
 
-      return { track, idx, isrcMatch, withinBound, diff };
-    })
-    .sort(
-      (a, b) =>
-        b.isrcMatch - a.isrcMatch ||
-        b.withinBound - a.withinBound ||
-        a.diff - b.diff ||
-        a.idx - b.idx
-    )
-    .map((entry) => entry.track);
+  return score;
 }
 
-/**
- * Direct Standard Tidal Search:
- * - Free-text `q`: passes sanitized query directly to Tidal without scoring/disqualification.
- * - Metadata resolver (`title`, `artist`, `isrc`): queries ISRC first if provided,
- *   otherwise makes one direct `${title} ${artist}` call and orders by closest duration.
- */
 export async function searchTracks(options: {
   query: string;
   limit?: number;
   title?: string;
   artist?: string;
-  durationSec?: number;
-  isrc?: string;
 }): Promise<NormalizedTrack[]> {
   const limit = Math.min(50, Math.max(1, options.limit ?? 25));
-  const cleanIsrc = options.isrc?.trim();
-
-  if (cleanIsrc) {
-    const isrcTracks = await fetchTrackSearch(cleanIsrc, limit);
-    if (isrcTracks.length > 0) {
-      return pickBestDirectCandidate(isrcTracks, {
-        isrc: cleanIsrc,
-        durationSec: options.durationSec,
-      }).slice(0, limit);
-    }
-  }
-
-  const hasStructuredTarget = Boolean(options.title || options.artist);
-  const directQuery = buildDirectSearchQuery({
+  const data = await tidalGet<{ items?: RawTidalTrack[] }>("/search/tracks", {
     query: options.query,
-    title: options.title,
-    artist: options.artist,
+    limit,
   });
 
-  if (!directQuery) {
-    return [];
+  const tracks = (data.items ?? [])
+    .map(normalizeTrack)
+    .filter((t) => t.id.length > 0 && t.title.length > 0);
+
+  if (options.title || options.artist) {
+    return tracks
+      .map((track, idx) => ({
+        track,
+        idx,
+        score: scoreTrackForRanking(track, options.title, options.artist),
+      }))
+      .sort((a, b) => b.score - a.score || a.idx - b.idx)
+      .map((entry) => entry.track);
   }
 
-  const tracks = await fetchTrackSearch(directQuery, limit);
-
-  if (hasStructuredTarget) {
-    return pickBestDirectCandidate(tracks, {
-      durationSec: options.durationSec,
-      isrc: cleanIsrc,
-    }).slice(0, limit);
-  }
-
-  return tracks.slice(0, limit);
+  return tracks;
 }
 
 export async function searchAlbums(options: {
@@ -842,40 +785,6 @@ function estimateBitrate(
   return null;
 }
 
-export function formatStreamDescription(params: {
-  source?: "primary" | "failover";
-  upstreamLabel?: string;
-  codec: string;
-  bitDepth?: number | null;
-  sampleRate?: number | null;
-  audioQuality?: string;
-  isAtmos?: boolean;
-}): string {
-  const codecLower = params.codec.toLowerCase();
-  let formatDetail: string;
-
-  if (params.isAtmos) {
-    formatDetail = "Dolby Atmos";
-  } else if (codecLower === "flac") {
-    const bits =
-      params.bitDepth ?? (params.audioQuality === "HI_RES_LOSSLESS" ? 24 : 16);
-    const rateKhz = params.sampleRate
-      ? Number((params.sampleRate / 1000).toFixed(1))
-      : 44.1;
-    formatDetail = `FLAC ${bits}-bit/${rateKhz}kHz`;
-  } else if (codecLower === "aac" || codecLower === "m4a") {
-    formatDetail = "AAC";
-  } else {
-    formatDetail = params.codec.toUpperCase() || "AUDIO";
-  }
-
-  if (params.source === "failover" && params.upstreamLabel) {
-    return `Failover: ${params.upstreamLabel} | ${formatDetail}`;
-  }
-
-  return `Primary: Tidal Direct | ${formatDetail}`;
-}
-
 function parseMpdMetadata(xml: string): {
   codec: string;
   container: string;
@@ -883,16 +792,8 @@ function parseMpdMetadata(xml: string): {
   hasSegmentTemplate: boolean;
   baseUrls: string[];
 } {
-  const codecMatches = Array.from(
-    xml.matchAll(/\bcodecs\s*=\s*["']([^"']+)["']/gi)
-  )
-    .map((m) => m[1].trim())
-    .filter(Boolean);
-  const selectedCodec =
-    codecMatches.find((c) => c.toLowerCase().includes("flac")) ??
-    codecMatches[0] ??
-    "";
-  const sampleRateMatch = /audioSamplingRate\s*=\s*["'](\d+)["']/i.exec(xml);
+  const codecsMatch = /codecs="([^"]+)"/i.exec(xml);
+  const sampleRateMatch = /audioSamplingRate="(\d+)"/i.exec(xml);
   const hasSegmentTemplate = /<SegmentTemplate\b/i.test(xml);
 
   const baseUrls: string[] = [];
@@ -905,7 +806,7 @@ function parseMpdMetadata(xml: string): {
     }
   }
 
-  const mapped = mapCodecAndContainer(selectedCodec);
+  const mapped = mapCodecAndContainer(codecsMatch?.[1] ?? "flac");
   const sampleRate = sampleRateMatch
     ? Number.parseInt(sampleRateMatch[1], 10)
     : null;
@@ -921,12 +822,14 @@ function parseMpdMetadata(xml: string): {
 
 async function fetchPlaybackInfoOnce(
   trackId: string,
-  audioQuality: CascadeQualityTier
+  audioQuality: string,
+  audioMode: "STEREO" | "DOLBY_ATMOS"
 ): Promise<RawPlaybackInfo> {
   const queryParams = {
     playbackmode: "STREAM",
     assetpresentation: "FULL",
     audioquality: audioQuality,
+    ...(audioMode === "DOLBY_ATMOS" ? { audioMode: "DOLBY_ATMOS" } : {}),
   };
 
   try {
@@ -945,55 +848,66 @@ async function fetchPlaybackInfoOnce(
   }
 }
 
-function resolveReturnedQualityTier(
-  rawQuality: string | undefined,
-  fallbackTier: CascadeQualityTier
-): CascadeQualityTier {
-  const upper = (rawQuality ?? "").trim().toUpperCase();
-  if (
-    upper === "HI_RES_LOSSLESS" ||
-    upper === "LOSSLESS" ||
-    upper === "HIGH" ||
-    upper === "LOW"
-  ) {
-    return upper;
-  }
-  return fallbackTier;
-}
-
 async function resolvePlaybackInfo(options: {
   trackId: string;
   requestedQuality: string;
   atmosMode: AtmosMode;
 }): Promise<{
   playback: RawPlaybackInfo;
-  effectiveQuality: CascadeQualityTier;
+  effectiveQuality: string;
   isAtmos: boolean;
 }> {
-  const { trackId, requestedQuality } = options;
+  const { trackId, requestedQuality, atmosMode } = options;
   const normalizedTier = normalizeQualityTier(requestedQuality);
+  const tryAtmos = atmosMode === "strict" || atmosMode === "auto";
+
+  if (tryAtmos) {
+    for (const tier of ATMOS_QUALITY_PLAN) {
+      try {
+        const playback = await fetchPlaybackInfoOnce(
+          trackId,
+          tier,
+          "DOLBY_ATMOS"
+        );
+        if (
+          playback.manifest &&
+          playback.audioMode?.toUpperCase() === "DOLBY_ATMOS"
+        ) {
+          return { playback, effectiveQuality: tier, isAtmos: true };
+        }
+      } catch (err) {
+        if (
+          !(err instanceof TidalPoolError) ||
+          (err.status !== 404 && err.status !== 400)
+        ) {
+          if (atmosMode === "strict") throw err;
+          break;
+        }
+      }
+    }
+
+    if (atmosMode === "strict") {
+      throw new TidalPoolError(
+        "Dolby Atmos stream unavailable for this track",
+        404,
+        "not_found"
+      );
+    }
+  }
+
   const plan = TIDAL_QUALITY_PLANS[normalizedTier];
   let lastNotFound: TidalPoolError | null = null;
 
   for (const tier of plan) {
     try {
-      const playback = await fetchPlaybackInfoOnce(trackId, tier);
-      if (!playback.manifest) {
-        continue;
+      const playback = await fetchPlaybackInfoOnce(trackId, tier, "STEREO");
+      if (playback.manifest) {
+        return {
+          playback,
+          effectiveQuality: playback.audioQuality ?? tier,
+          isAtmos: playback.audioMode?.toUpperCase() === "DOLBY_ATMOS",
+        };
       }
-
-      const effectiveQuality = resolveReturnedQualityTier(
-        playback.audioQuality,
-        tier
-      );
-      const isAtmos =
-        (playback.audioMode ?? "").trim().toUpperCase() === "DOLBY_ATMOS";
-
-      return {
-        playback,
-        effectiveQuality,
-        isAtmos,
-      };
     } catch (err) {
       if (err instanceof TidalPoolError && err.status === 404) {
         lastNotFound = err;
@@ -1005,13 +919,13 @@ async function resolvePlaybackInfo(options: {
 
   throw (
     lastNotFound ??
-    new TidalPoolError("Audio stream not available for this track", 404, "not_found")
+    new TidalPoolError("No playable stream found for track", 404, "not_found")
   );
 }
 
 /**
- * Resolves a zero-proxy AddonStream for BitChord and the Web UI using the
- * Best-Available Quality Cascade (HI_RES_LOSSLESS -> LOSSLESS -> HIGH -> LOW).
+ * Resolves a zero-proxy AddonStream for BitChord and the Web UI.
+ * Never fetches or proxies audio bytes on the server.
  */
 export async function resolveStream(options: {
   id: string;
@@ -1030,7 +944,7 @@ export async function resolveStream(options: {
   });
 
   if (!playback.manifest) {
-    throw new TidalPoolError("Audio stream not available for this track", 404, "not_found");
+    throw new TidalPoolError("Empty stream manifest from Tidal", 502, "tidal_unavailable");
   }
 
   const decoded = Buffer.from(playback.manifest, "base64").toString("utf8").trim();
@@ -1040,28 +954,18 @@ export async function resolveStream(options: {
   // Case 2: MPEG-DASH XML
   if (mime === "application/dash+xml" || decoded.startsWith("<")) {
     const mpdInfo = parseMpdMetadata(decoded);
-    const isFlac = mpdInfo.codec === "flac";
-    const bitDepth = isFlac
-      ? typeof playback.bitDepth === "number"
+    const bitDepth =
+      typeof playback.bitDepth === "number"
         ? playback.bitDepth
-        : effectiveQuality === "HI_RES_LOSSLESS"
-          ? 24
-          : 16
-      : null;
+        : mpdInfo.codec === "flac"
+          ? effectiveQuality === "HI_RES_LOSSLESS"
+            ? 24
+            : 16
+          : null;
     const sampleRate =
       typeof playback.sampleRate === "number"
         ? playback.sampleRate
         : mpdInfo.sampleRate;
-    const mimeType =
-      mpdInfo.container === "flac" ? "audio/flac" : "audio/mp4";
-    const description = formatStreamDescription({
-      source: "primary",
-      codec: mpdInfo.codec,
-      bitDepth,
-      sampleRate,
-      audioQuality: effectiveQuality,
-      isAtmos,
-    });
 
     // Subcase 2a: Single-file MPD (no SegmentTemplate and exactly 1 BaseURL)
     if (!mpdInfo.hasSegmentTemplate && mpdInfo.baseUrls.length === 1) {
@@ -1075,8 +979,6 @@ export async function resolveStream(options: {
           sampleRate,
           audioQuality: effectiveQuality,
         }),
-        description,
-        mimeType,
         codec: mpdInfo.codec,
         container: mpdInfo.container,
         manifest: "none",
@@ -1095,6 +997,9 @@ export async function resolveStream(options: {
       `${options.baseUrl.replace(/\/+$/, "")}/dash/${encodeURIComponent(cleanId)}.mpd`
     );
     dashUrl.searchParams.set("quality", normalizeQualityTier(requestedQuality));
+    if (options.atmos) {
+      dashUrl.searchParams.set("atmos", options.atmos);
+    }
 
     return {
       url: dashUrl.toString(),
@@ -1106,8 +1011,6 @@ export async function resolveStream(options: {
         sampleRate,
         audioQuality: effectiveQuality,
       }),
-      description,
-      mimeType,
       codec: mpdInfo.codec,
       container: mpdInfo.container,
       manifest: "dash",
@@ -1154,21 +1057,14 @@ export async function resolveStream(options: {
     bts.codecs ?? "",
     bts.mimeType
   );
-  const isFlac = codec === "flac";
-  const bitDepth = isFlac
-    ? typeof playback.bitDepth === "number"
+  const bitDepth =
+    typeof playback.bitDepth === "number"
       ? playback.bitDepth
-      : 16
-    : null;
-  const sampleRate =
-    typeof playback.sampleRate === "number"
-      ? playback.sampleRate
-      : isFlac
-        ? 44100
+      : codec === "flac"
+        ? 16
         : null;
-  const mimeType =
-    bts.mimeType?.trim() ||
-    (container === "flac" ? "audio/flac" : "audio/mp4");
+  const sampleRate =
+    typeof playback.sampleRate === "number" ? playback.sampleRate : 44100;
 
   return {
     url: directUrl,
@@ -1180,15 +1076,6 @@ export async function resolveStream(options: {
       sampleRate,
       audioQuality: effectiveQuality,
     }),
-    description: formatStreamDescription({
-      source: "primary",
-      codec,
-      bitDepth,
-      sampleRate,
-      audioQuality: effectiveQuality,
-      isAtmos,
-    }),
-    mimeType,
     codec,
     container,
     manifest: "none",

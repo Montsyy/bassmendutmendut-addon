@@ -110,11 +110,6 @@ export function PublicHealthDashboard({
             <p className="mt-1 text-xs text-[var(--text-secondary)]">
               Automatic 4s abort &amp; 429 bypass
             </p>
-            {data?.upstreams && (
-              <p className="mt-1.5 font-mono text-[11px] text-[var(--text-primary)]">
-                Fallback Upstreams: {data.upstreams.healthy}/{data.upstreams.enabled} Aktif
-              </p>
-            )}
           </div>
 
           <div className="noir-panel rounded-xl border border-[var(--border-hairline)] p-4">
@@ -127,12 +122,7 @@ export function PublicHealthDashboard({
             <div className="mt-2 text-base font-semibold tracking-tight text-[var(--text-primary)] sm:text-lg">
               Direct CDN / Zero-Proxy
             </div>
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex items-center rounded-md border border-[var(--status-ok-border)] bg-[var(--status-ok-bg)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--status-ok-text)]">
-                Best Available (Hi-Res -&gt; Lossless -&gt; AAC)
-              </span>
-            </div>
-            <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
+            <p className="mt-1 text-xs text-[var(--text-secondary)]">
               0 Byte Vercel Proxy, stateless
             </p>
           </div>
