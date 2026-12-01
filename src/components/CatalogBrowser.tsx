@@ -56,6 +56,22 @@ function formatQualityBadge(track: NormalizedTrack): string {
   return parts.length > 0 ? parts.join(" / ") : label;
 }
 
+function isTrackFlacEligible(track: NormalizedTrack): boolean {
+  if (typeof track.isFlac === "boolean") {
+    return track.isFlac;
+  }
+  const tags = (track.mediaMetadata?.tags ?? []).map((tag) =>
+    tag.toUpperCase()
+  );
+  const hasFlacTag =
+    tags.includes("LOSSLESS") ||
+    tags.includes("HIRES_LOSSLESS") ||
+    tags.includes("HI_RES_LOSSLESS");
+  const tier = (track.audioQuality?.tier ?? "").toUpperCase();
+  const hasFlacTier = tier === "LOSSLESS" || tier === "HI_RES_LOSSLESS";
+  return hasFlacTag || hasFlacTier;
+}
+
 export function CatalogBrowser({
   adminPassword,
   streamBaseUrl,
@@ -127,6 +143,7 @@ export function CatalogBrowser({
 
   const handlePlayTrack = useCallback(
     async (track: NormalizedTrack) => {
+      if (!isTrackFlacEligible(track)) return;
       if (!streamBaseUrl) {
         setActionError(
           "Private stream endpoint is still loading. Refresh the admin manifest card above."
@@ -168,6 +185,7 @@ export function CatalogBrowser({
 
   const handleDownloadTrack = useCallback(
     async (track: NormalizedTrack) => {
+      if (!isTrackFlacEligible(track)) return;
       setActionError(null);
       setDownloadStates((prev) => ({
         ...prev,
@@ -286,6 +304,7 @@ export function CatalogBrowser({
     const isPlayingThis = activeTrackId === track.id;
     const isResolvingPlay = loadingPlayId === track.id;
     const dlState = downloadStates[track.id];
+    const flacEligible = isTrackFlacEligible(track);
     const artistLabel =
       track.artists.length > 0 ? track.artists.join(", ") : track.artist;
 
@@ -365,6 +384,11 @@ export function CatalogBrowser({
                   Dolby Atmos
                 </span>
               )}
+              {!flacEligible && (
+                <span className="inline-flex items-center rounded-md border border-zinc-700/80 bg-zinc-800/70 px-2 py-0.5 font-mono text-[11px] font-medium text-zinc-400">
+                  Non-FLAC (Skipped)
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -373,7 +397,12 @@ export function CatalogBrowser({
           <button
             type="button"
             onClick={() => void handlePlayTrack(track)}
-            disabled={isResolvingPlay}
+            disabled={!flacEligible || isResolvingPlay}
+            title={
+              !flacEligible
+                ? "Non-FLAC track is skipped in Strict FLAC Only mode"
+                : undefined
+            }
             aria-label={`Play ${track.title}`}
             className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--accent-solid)] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:opacity-60 sm:flex-initial"
           >
@@ -390,7 +419,12 @@ export function CatalogBrowser({
           <button
             type="button"
             onClick={() => void handleDownloadTrack(track)}
-            disabled={dlState?.status === "downloading"}
+            disabled={!flacEligible || dlState?.status === "downloading"}
+            title={
+              !flacEligible
+                ? "Non-FLAC track is skipped in Strict FLAC Only mode"
+                : undefined
+            }
             aria-label={`Download ${track.title}`}
             className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-60 sm:flex-initial"
           >
@@ -488,11 +522,10 @@ export function CatalogBrowser({
               onChange={(e) => setQuality(e.target.value as UiQualityTier)}
               className="min-h-[44px] w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 text-sm font-medium text-[var(--text-primary)]"
             >
-              <option value="HIGH">HIGH (320 kbps AAC)</option>
-              <option value="LOSSLESS">LOSSLESS (16-bit FLAC)</option>
               <option value="HI_RES_LOSSLESS">
                 HI_RES_LOSSLESS (24-bit FLAC)
               </option>
+              <option value="LOSSLESS">LOSSLESS (16-bit FLAC)</option>
             </select>
           </div>
 
@@ -544,8 +577,8 @@ export function CatalogBrowser({
             Search the Tidal catalog
           </p>
           <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            Inspect normalized metadata, play audio directly from CDN, or save
-            tagged FLAC and M4A files in your browser.
+            Inspect normalized metadata, play FLAC audio directly from CDN, or
+            save tagged FLAC files in your browser.
           </p>
         </div>
       )}

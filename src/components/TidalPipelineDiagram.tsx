@@ -418,7 +418,7 @@ export function TidalPipelineDiagram({
           </div>
 
           {/* Node 5: Tidal Direct CDN */}
-          <div className="w-[136px] shrink-0 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] p-3 xl:w-[150px]">
+          <div className="w-[152px] shrink-0 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] p-3 xl:w-[168px]">
             <div className="flex items-center gap-2 text-[var(--text-primary)]">
               <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
                 <IconZap className="h-3.5 w-3.5 text-emerald-400" />
@@ -428,7 +428,7 @@ export function TidalPipelineDiagram({
               </span>
             </div>
             <p className="mt-2 font-mono text-[11px] leading-snug text-[var(--text-muted)]">
-              FLAC / Hi-Res origin
+              Strict FLAC Only (16-bit &amp; 24-bit)
             </p>
           </div>
         </div>
@@ -613,7 +613,7 @@ export function TidalPipelineDiagram({
                 </span>
               </div>
               <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                FLAC / Hi-Res
+                Strict FLAC Only (16-bit &amp; 24-bit)
               </span>
             </div>
           </div>

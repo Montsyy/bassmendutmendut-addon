@@ -1,4 +1,4 @@
-export type UiQualityTier = "HIGH" | "LOSSLESS" | "HI_RES_LOSSLESS";
+export type UiQualityTier = "LOSSLESS" | "HI_RES_LOSSLESS";
 
 export interface CoverArt {
   sm: string;
@@ -31,6 +31,8 @@ export interface NormalizedTrack {
   explicit: boolean;
   audioQuality: AudioQualityInfo;
   audioModes: string[];
+  mediaMetadata?: { tags: string[] };
+  isFlac?: boolean;
   coverArt: CoverArt | null;
   artworkURL: string | null;
   albumArtworkURL: string | null;
@@ -142,7 +144,7 @@ export interface PublicAccountHealth {
 }
 
 export interface PublicStatusResponse {
-  version: "4.2.0" | string;
+  version: "2.5.0" | string;
   system: {
     status: PublicSystemStatus;
     region: string;
