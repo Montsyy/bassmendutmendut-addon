@@ -21,8 +21,8 @@ A **Private Admin-Only** BitChord addon and read-only public health dashboard fo
 4. **Zero-Proxy Audio Delivery & Multi-Account Failover**
    Audio bytes never pass through Vercel Serverless Functions. Configured Tidal accounts rotate in round-robin order with an in-memory OAuth `access_token` cache (and optional Upstash Redis or Vercel KV token cache). On HTTP 401, 403, 429, geo-restrictions, or request timeout, the pool fails over automatically to the next healthy account.
 
-5. **Multi-Stage Smart Track Search & Bilingual Matching (`v4.2.0`)**
-   Incoming YouTube Music / BitChord queries are normalized (NFKC, noise-tag stripping, `feat.` extraction, bilingual `Japanese - English` / `Japanese (English)` splitting, and `X from Y` artist parsing) in `src/lib/search-matching.ts`, with multi-stage `/search/tracks` fallback, artist top-tracks fallback, duration-aware ranking, and variant penalties (`off vocal`, `tv size`, `live`, `karaoke`, etc.).
+5. **Direct Standard Tidal Search & Best-Available Cascade (`v5.1.0`)**
+   Queries are passed directly to Tidal `/v1/search/tracks` (with optional ISRC and closest-duration ordering for metadata resolution, without custom CJK/bilingual rewriting or score disqualification). Streams cascade `HI_RES_LOSSLESS -> LOSSLESS -> HIGH -> LOW` and fall back to configured `UPSTREAM_ADDONS` when Tidal returns empty or fails.
 
 6. **Singapore Edge Region (`sin1`)**
    Configured in `vercel.json` with `sin1` deployment and `GET, OPTIONS` CORS headers for BitChord client access.
@@ -36,7 +36,7 @@ A **Private Admin-Only** BitChord addon and read-only public health dashboard fo
 ### Private BitChord Protocol Routes (`/u/<ADMIN_MANIFEST_KEY>/...`)
 
 - `GET /u/<ADMIN_MANIFEST_KEY>/manifest.json`: Dynamic runtime addon manifest (`origin` and `homepage` scoped to `<origin>/u/<ADMIN_MANIFEST_KEY>`).
-- `GET /u/<ADMIN_MANIFEST_KEY>/search?q=...&quality=max`: BitChord track search (supports optional `title`, `artist`, `duration`, and `limit` query params for smart ranking & multi-stage fallback).
+- `GET /u/<ADMIN_MANIFEST_KEY>/search?q=...&quality=max`: BitChord track search (supports optional `title`, `artist`, `duration`, `isrc`, and `limit` query params for direct Tidal search & upstream failover).
 - `GET /u/<ADMIN_MANIFEST_KEY>/stream/[id]?quality=max`: Direct Tidal CDN stream URL (BTS) or `<origin>/u/<ADMIN_MANIFEST_KEY>/dash/[id].mpd` reference (MPEG-DASH).
 - `GET /u/<ADMIN_MANIFEST_KEY>/dash/[id].mpd?quality=HI_RES_LOSSLESS`: Stateless MPEG-DASH MPD XML pointing directly to Tidal CDN segments.
 

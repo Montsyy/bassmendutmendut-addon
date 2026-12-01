@@ -144,7 +144,7 @@ export interface PublicAccountHealth {
 }
 
 export interface PublicStatusResponse {
-  version: "5.0.0" | string;
+  version: "5.1.0" | string;
   system: {
     status: PublicSystemStatus;
     region: string;

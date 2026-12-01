@@ -1,12 +1,4 @@
 import {
-  buildSearchQueries,
-  extractArtistCandidates,
-  extractTitleCandidates,
-  normalizeMatchText,
-  rankSearchMatches,
-  scoreTrackForRanking,
-} from "./search-matching";
-import {
   TidalPoolError,
   type TidalRequestContext,
   withTidalFailover,
@@ -557,9 +549,6 @@ async function tidalGet<T>(
   );
 }
 
-const MAX_FALLBACK_QUERIES = 4;
-const STRONG_MATCH_SCORE = 140;
-
 async function fetchTrackSearch(
   query: string,
   limit: number
@@ -574,109 +563,120 @@ async function fetchTrackSearch(
     .filter((t) => t.id.length > 0 && t.title.length > 0);
 }
 
-async function fetchArtistTopTracksFallback(
-  artistName: string
-): Promise<NormalizedTrack[]> {
-  const artistSearch = await tidalGet<{
-    items?: Array<{ id?: number | string; name?: string }>;
-  }>("/search/artists", {
-    query: artistName,
-    limit: 5,
-  }).catch(() => ({ items: [] }));
-
-  const targetNorm = normalizeMatchText(artistName);
-  const candidates = (artistSearch.items ?? []).filter(
-    (a) => a.id !== undefined && a.name
-  );
-  if (candidates.length === 0) return [];
-
-  const matched =
-    candidates.find((a) => normalizeMatchText(a.name ?? "") === targetNorm) ??
-    candidates[0];
-  const artistId = String(matched.id);
-
-  const topRes = await tidalGet<{ items?: RawTidalTrack[] }>(
-    `/artists/${artistId}/toptracks`,
-    { limit: 50 }
-  ).catch(() => ({ items: [] }));
-
-  return (topRes.items ?? [])
-    .map(normalizeTrack)
-    .filter((t) => t.id.length > 0 && t.title.length > 0);
-}
-
-function mergeTracksById(
-  target: Map<string, NormalizedTrack>,
-  incoming: NormalizedTrack[]
-): void {
-  for (const track of incoming) {
-    if (!target.has(track.id)) {
-      target.set(track.id, track);
-    }
+/**
+ * Lightly normalizes whitespace for a direct Tidal search query while
+ * preserving '-', '&', '(feat. ...)', and standard symbols.
+ */
+export function buildDirectSearchQuery(options: {
+  query?: string;
+  title?: string;
+  artist?: string;
+}): string {
+  const title = options.title?.replace(/\s+/g, " ").trim() ?? "";
+  const artist = options.artist?.replace(/\s+/g, " ").trim() ?? "";
+  if (title || artist) {
+    return [title, artist].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
   }
+  return (options.query ?? "").replace(/\s+/g, " ").trim();
 }
 
+/**
+ * Reorders direct Tidal search candidates for metadata resolution without
+ * disqualifying or dropping any results.
+ * Prioritizes exact ISRC match (when provided) and closest duration within 30s.
+ */
+export function pickBestDirectCandidate<
+  T extends { duration?: number | null; isrc?: string | null },
+>(
+  tracks: T[],
+  options?: { durationSec?: number; isrc?: string }
+): T[] {
+  if (tracks.length <= 1) return tracks;
+
+  const targetIsrc = options?.isrc?.trim().toUpperCase() || "";
+  const targetDuration =
+    typeof options?.durationSec === "number" && options.durationSec > 0
+      ? options.durationSec
+      : null;
+
+  if (!targetIsrc && targetDuration === null) {
+    return tracks;
+  }
+
+  return tracks
+    .map((track, idx) => {
+      const isrcMatch =
+        targetIsrc.length > 0 &&
+        typeof track.isrc === "string" &&
+        track.isrc.trim().toUpperCase() === targetIsrc
+          ? 1
+          : 0;
+      const hasDuration =
+        targetDuration !== null &&
+        typeof track.duration === "number" &&
+        track.duration > 0;
+      const diff = hasDuration
+        ? Math.abs((track.duration as number) - (targetDuration as number))
+        : Infinity;
+      const withinBound = diff <= 30 ? 1 : 0;
+
+      return { track, idx, isrcMatch, withinBound, diff };
+    })
+    .sort(
+      (a, b) =>
+        b.isrcMatch - a.isrcMatch ||
+        b.withinBound - a.withinBound ||
+        a.diff - b.diff ||
+        a.idx - b.idx
+    )
+    .map((entry) => entry.track);
+}
+
+/**
+ * Direct Standard Tidal Search:
+ * - Free-text `q`: passes sanitized query directly to Tidal without scoring/disqualification.
+ * - Metadata resolver (`title`, `artist`, `isrc`): queries ISRC first if provided,
+ *   otherwise makes one direct `${title} ${artist}` call and orders by closest duration.
+ */
 export async function searchTracks(options: {
   query: string;
   limit?: number;
   title?: string;
   artist?: string;
   durationSec?: number;
-  strictFlacOnly?: boolean;
+  isrc?: string;
 }): Promise<NormalizedTrack[]> {
   const limit = Math.min(50, Math.max(1, options.limit ?? 25));
-  const queries = buildSearchQueries({
+  const cleanIsrc = options.isrc?.trim();
+
+  if (cleanIsrc) {
+    const isrcTracks = await fetchTrackSearch(cleanIsrc, limit);
+    if (isrcTracks.length > 0) {
+      return pickBestDirectCandidate(isrcTracks, {
+        isrc: cleanIsrc,
+        durationSec: options.durationSec,
+      }).slice(0, limit);
+    }
+  }
+
+  const hasStructuredTarget = Boolean(options.title || options.artist);
+  const directQuery = buildDirectSearchQuery({
     query: options.query,
     title: options.title,
     artist: options.artist,
-  }).slice(0, MAX_FALLBACK_QUERIES);
+  });
 
-  const hasStructuredTarget = Boolean(options.title || options.artist);
-  const matchContext = {
-    title: options.title ? extractTitleCandidates(options.title) : undefined,
-    artist: options.artist ? extractArtistCandidates(options.artist) : undefined,
-    durationSec: options.durationSec,
-  };
-
-  const merged = new Map<string, NormalizedTrack>();
-  let bestScore = -Infinity;
-
-  for (const q of queries) {
-    const batch = await fetchTrackSearch(q, limit);
-    mergeTracksById(merged, batch);
-
-    if (!hasStructuredTarget) {
-      if (merged.size > 0) {
-        return Array.from(merged.values()).slice(0, limit);
-      }
-      continue;
-    }
-
-    for (const track of batch) {
-      const s = scoreTrackForRanking(track, matchContext);
-      if (s > bestScore) bestScore = s;
-    }
-
-    if (bestScore >= STRONG_MATCH_SCORE) {
-      break;
-    }
+  if (!directQuery) {
+    return [];
   }
 
-  // Stage 5: Artist top-tracks fallback when track search yields nothing or weak matches
-  if (
-    hasStructuredTarget &&
-    matchContext.artist?.primary &&
-    (merged.size === 0 || bestScore < 80)
-  ) {
-    const topTracks = await fetchArtistTopTracksFallback(
-      matchContext.artist.primary
-    );
-    mergeTracksById(merged, topTracks);
-  }
+  const tracks = await fetchTrackSearch(directQuery, limit);
 
-  const tracks = Array.from(merged.values());
   if (hasStructuredTarget) {
-    return rankSearchMatches(tracks, matchContext).slice(0, limit);
+    return pickBestDirectCandidate(tracks, {
+      durationSec: options.durationSec,
+      isrc: cleanIsrc,
+    }).slice(0, limit);
   }
 
   return tracks.slice(0, limit);

@@ -54,6 +54,7 @@ export async function GET(
 
   const title = sp.get("title")?.trim() || undefined;
   const artist = sp.get("artist")?.trim() || undefined;
+  const isrc = sp.get("isrc")?.trim() || undefined;
   const durationParam = sp.get("duration");
   const parsedDuration = durationParam
     ? Number.parseFloat(durationParam)
@@ -66,6 +67,22 @@ export async function GET(
   const parsedLimit = limitParam ? Number.parseInt(limitParam, 10) : 25;
   const limit = Number.isFinite(parsedLimit) ? parsedLimit : 25;
 
+  const trySearchFallback = async () => {
+    const fallbackParams = new URLSearchParams({ q });
+    if (title) fallbackParams.set("title", title);
+    if (artist) fallbackParams.set("artist", artist);
+    if (isrc) fallbackParams.set("isrc", isrc);
+    if (durationSec !== undefined) {
+      fallbackParams.set("duration", String(durationSec));
+    }
+    fallbackParams.set("limit", String(limit));
+
+    return resolveFromUpstreams<{ tracks: unknown[] }>({
+      kind: "search",
+      routePath: `/search?${fallbackParams.toString()}`,
+    });
+  };
+
   try {
     const tracks = await searchTracks({
       query: q,
@@ -73,7 +90,18 @@ export async function GET(
       title,
       artist,
       durationSec,
+      isrc,
     });
+
+    if (tracks.length === 0) {
+      const fallback = await trySearchFallback();
+      if (fallback) {
+        return jsonResponse(
+          { tracks: fallback.data.tracks },
+          { status: 200, cacheControl: "no-store" }
+        );
+      }
+    }
 
     return jsonResponse(
       {
@@ -85,18 +113,7 @@ export async function GET(
       }
     );
   } catch (err) {
-    const fallbackParams = new URLSearchParams({ q });
-    if (title) fallbackParams.set("title", title);
-    if (artist) fallbackParams.set("artist", artist);
-    if (durationSec !== undefined) {
-      fallbackParams.set("duration", String(durationSec));
-    }
-    fallbackParams.set("limit", String(limit));
-
-    const fallback = await resolveFromUpstreams<{ tracks: unknown[] }>({
-      kind: "search",
-      routePath: `/search?${fallbackParams.toString()}`,
-    });
+    const fallback = await trySearchFallback();
     if (fallback) {
       return jsonResponse(
         { tracks: fallback.data.tracks },

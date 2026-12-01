@@ -18,7 +18,7 @@ export interface PublicAccountHealth {
 }
 
 export interface PublicStatusResponse {
-  version: "5.0.0";
+  version: "5.1.0";
   system: {
     status: PublicSystemStatus;
     region: "sin1";
@@ -140,7 +140,7 @@ function resolveSystemStatus(
 
 function buildEmptyPublicStatus(): PublicStatusResponse {
   return {
-    version: "5.0.0",
+    version: "5.1.0",
     system: {
       status: "offline",
       region: "sin1",
@@ -189,7 +189,7 @@ async function runSanitizedPoolProbe(): Promise<PublicStatusResponse> {
     .map((a) => a.slot);
 
   return {
-    version: "5.0.0",
+    version: "5.1.0",
     system: {
       status: resolveSystemStatus(summary.total, summary.healthy),
       region: "sin1",
