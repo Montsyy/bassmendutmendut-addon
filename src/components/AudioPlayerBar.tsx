@@ -147,7 +147,7 @@ export function AudioPlayerBar({
         onError={() => {
           if (stream.manifest === "none") {
             setPlayerError(
-              "Browser failed to decode this direct CDN stream. Try opening the direct URL or switching quality to HIGH."
+              "Browser failed to decode this direct CDN stream. Try opening the direct URL or switching quality to LOSSLESS."
             );
           }
         }}
