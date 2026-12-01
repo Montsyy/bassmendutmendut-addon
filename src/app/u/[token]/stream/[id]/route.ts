@@ -13,6 +13,7 @@ import {
 } from "@/lib/manifest-auth";
 import { getBaseUrl } from "@/lib/origin";
 import { resolveStream } from "@/lib/tidal-client";
+import { resolveFromUpstreams } from "@/lib/upstream-manager";
 
 export const runtime = "nodejs";
 
@@ -43,10 +44,11 @@ export async function GET(
     return privateAddonForbiddenResponse();
   }
 
+  const sp = req.nextUrl.searchParams;
+  const quality = sp.get("quality");
+  const atmos = sp.get("atmos");
+
   try {
-    const sp = req.nextUrl.searchParams;
-    const quality = sp.get("quality");
-    const atmos = sp.get("atmos");
     const baseOrigin = getBaseUrl(req).replace(/\/+$/, "");
     const scopedBaseUrl = `${baseOrigin}/u/${encodeURIComponent(token)}`;
 
@@ -62,6 +64,25 @@ export async function GET(
       cacheControl: CACHE_CONTROL.stream,
     });
   } catch (err) {
+    const fallbackParams = new URLSearchParams();
+    if (quality) fallbackParams.set("quality", quality);
+    if (atmos) fallbackParams.set("atmos", atmos);
+    const qs = fallbackParams.toString();
+    const routePath = qs
+      ? `/stream/${encodeURIComponent(id)}?${qs}`
+      : `/stream/${encodeURIComponent(id)}`;
+
+    const fallback = await resolveFromUpstreams({
+      kind: "stream",
+      routePath,
+    });
+    if (fallback) {
+      return jsonResponse(fallback.data, {
+        status: 200,
+        cacheControl: CACHE_CONTROL.stream,
+      });
+    }
+
     return handleRouteError(err);
   }
 }

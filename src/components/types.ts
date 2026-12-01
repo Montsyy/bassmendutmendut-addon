@@ -144,7 +144,7 @@ export interface PublicAccountHealth {
 }
 
 export interface PublicStatusResponse {
-  version: "4.4.0" | string;
+  version: "4.7.0" | string;
   system: {
     status: PublicSystemStatus;
     region: string;
@@ -170,4 +170,31 @@ export interface PublicStatusResponse {
     bypassedSlotsCount: number;
   };
   accounts: PublicAccountHealth[];
+}
+
+export type UpstreamStatus = "healthy" | "unreachable" | "unknown";
+
+export interface UpstreamAddon {
+  id: string;
+  label: string;
+  baseUrl: string;
+  enabled: boolean;
+  supportsSearch: boolean;
+  priority: number;
+  version?: string | null;
+  lastStatus?: UpstreamStatus;
+  latencyMs?: number | null;
+}
+
+export interface DiscoveredUpstream {
+  id: string;
+  label: string;
+  baseUrl: string;
+  enabled: boolean;
+  supportsSearch: boolean;
+  priority: number;
+  version?: string | null;
+  lastStatus?: UpstreamStatus;
+  latencyMs?: number | null;
+  error?: string;
 }

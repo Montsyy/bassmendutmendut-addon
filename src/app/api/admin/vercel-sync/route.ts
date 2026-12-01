@@ -1,6 +1,7 @@
 import { ADMIN_CORS_HEADERS, requireAdminAuth } from "@/lib/admin-auth";
 import { errorResponse, jsonResponse, optionsResponse } from "@/lib/http";
 import type { TidalAccountConfig } from "@/lib/tidal-pool";
+import { validateUpstreamAddons } from "@/lib/upstream-manager";
 import {
   fetchLatestAccountsFromVercel,
   getMissingVercelConfig,
@@ -8,6 +9,7 @@ import {
   removeAccountsFromPool,
   sanitizeAccountForPreview,
   syncAccountsToVercel,
+  syncUpstreamsToVercel,
   validateAccounts,
 } from "@/lib/vercel-sync";
 
@@ -21,7 +23,12 @@ export async function POST(req: Request) {
   const authError = requireAdminAuth(req);
   if (authError) return authError;
 
-  let body: { accounts?: unknown; removeIds?: unknown; merge?: unknown };
+  let body: {
+    accounts?: unknown;
+    removeIds?: unknown;
+    merge?: unknown;
+    upstreams?: unknown;
+  };
   try {
     const parsed: unknown = await req.json();
     if (!parsed || typeof parsed !== "object") {
@@ -32,13 +39,85 @@ export async function POST(req: Request) {
         ADMIN_CORS_HEADERS
       );
     }
-    body = parsed as { accounts?: unknown; removeIds?: unknown; merge?: unknown };
+    body = parsed as {
+      accounts?: unknown;
+      removeIds?: unknown;
+      merge?: unknown;
+      upstreams?: unknown;
+    };
   } catch {
     return errorResponse(
       400,
       "invalid_json",
       "Request body must be valid JSON",
       ADMIN_CORS_HEADERS
+    );
+  }
+
+  if (
+    Array.isArray(body.upstreams) &&
+    !Array.isArray(body.accounts) &&
+    !Array.isArray(body.removeIds)
+  ) {
+    const { upstreams, invalidIndices } = validateUpstreamAddons(body.upstreams);
+    if (invalidIndices.length > 0) {
+      return errorResponse(
+        400,
+        "invalid_upstreams",
+        `Invalid upstream configuration at index(es): ${invalidIndices.join(", ")}`,
+        ADMIN_CORS_HEADERS
+      );
+    }
+
+    const missing = getMissingVercelConfig();
+    if (missing.length > 0) {
+      return jsonResponse(
+        {
+          ok: false,
+          error: "vercel_unconfigured",
+          code: "vercel_unconfigured",
+          message: `Automatic Vercel sync is unavailable because ${missing.join(
+            " and "
+          )} ${missing.length > 1 ? "are" : "is"} not configured on the server.`,
+          fallbackJson: JSON.stringify(upstreams),
+          upstreams,
+        },
+        {
+          status: 503,
+          cacheControl: "no-store",
+          headers: ADMIN_CORS_HEADERS,
+        }
+      );
+    }
+
+    const result = await syncUpstreamsToVercel(upstreams);
+    if (!result) {
+      return errorResponse(
+        503,
+        "vercel_unconfigured",
+        "Vercel sync configuration became unavailable",
+        ADMIN_CORS_HEADERS
+      );
+    }
+    if (!result.ok) {
+      return errorResponse(
+        502,
+        "vercel_sync_failed",
+        result.message,
+        ADMIN_CORS_HEADERS
+      );
+    }
+
+    return jsonResponse(
+      {
+        ...result,
+        upstreams,
+      },
+      {
+        status: 200,
+        cacheControl: "no-store",
+        headers: ADMIN_CORS_HEADERS,
+      }
     );
   }
 
