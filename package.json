@@ -1,13 +1,14 @@
 {
   "name": "bassnyamendutmendut",
-  "version": "5.2.0",
+  "version": "5.5.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint src",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test src/lib/providers/netease.test.ts src/lib/providers/archive.test.ts src/lib/dedicated-routes-auth.test.ts"
   },
   "dependencies": {
     "next": "^16.0.0",

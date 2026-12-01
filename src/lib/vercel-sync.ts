@@ -13,6 +13,7 @@ export interface VercelSyncResult {
   redeployTriggered: boolean;
   deploymentId: string | null;
   accountCount: number;
+  neteaseApiUrlSynced?: boolean;
   message: string;
 }
 
@@ -165,18 +166,127 @@ export function removeAccountsFromPool(
   return existing.filter((acc) => !removeSet.has(acc.id));
 }
 
+export function validateNetEaseApiUrl(
+  raw: unknown
+): { ok: true; value: string } | { ok: false; error: string } {
+  if (typeof raw !== "string") {
+    return { ok: false, error: "neteaseApiUrl must be a string" };
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { ok: true, value: "" };
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return {
+        ok: false,
+        error: "neteaseApiUrl must use http:// or https://",
+      };
+    }
+    return { ok: true, value: parsed.toString().replace(/\/+$/, "") };
+  } catch {
+    return { ok: false, error: "neteaseApiUrl must be a valid URL" };
+  }
+}
+
+async function upsertVercelEnvVar(
+  config: { vercelToken: string; projectId: string; teamQuery: string },
+  key: string,
+  value: string,
+  signal: AbortSignal
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  const upsertUrl = `${VERCEL_API_BASE}/v10/projects/${encodeURIComponent(
+    config.projectId
+  )}/env?upsert=true${config.teamQuery}`;
+
+  const upsertRes = await fetch(upsertUrl, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${config.vercelToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      key,
+      value,
+      type: "encrypted",
+      target: ["production", "preview"],
+    }),
+    signal,
+    cache: "no-store",
+  });
+
+  if (!upsertRes.ok) {
+    const errText = await upsertRes.text().catch(() => "");
+    let detail = `Vercel env upsert failed for ${key} (${upsertRes.status})`;
+    if (errText) {
+      try {
+        const parsed = JSON.parse(errText) as {
+          error?: { message?: string };
+        };
+        if (parsed.error?.message) {
+          detail = parsed.error.message;
+        }
+      } catch {
+        // non-JSON error body
+      }
+    }
+    return { ok: false, message: detail };
+  }
+
+  return { ok: true };
+}
+
+async function deleteVercelEnvVar(
+  config: { vercelToken: string; projectId: string; teamQuery: string },
+  key: string,
+  signal: AbortSignal
+): Promise<void> {
+  const listPrefix = config.teamQuery ? `?${config.teamQuery.slice(1)}` : "";
+  const listUrl = `${VERCEL_API_BASE}/v9/projects/${encodeURIComponent(
+    config.projectId
+  )}/env${listPrefix}`;
+  const res = await fetch(listUrl, {
+    method: "GET",
+    headers: { Authorization: `Bearer ${config.vercelToken}` },
+    signal,
+    cache: "no-store",
+  });
+  if (!res.ok) return;
+
+  const data = (await res.json()) as {
+    envs?: Array<{ id?: string; key?: string }>;
+  };
+  const matching = (data.envs ?? []).filter((e) => e.key === key && e.id);
+  for (const env of matching) {
+    const delPrefix = config.teamQuery ? `?${config.teamQuery.slice(1)}` : "";
+    await fetch(
+      `${VERCEL_API_BASE}/v9/projects/${encodeURIComponent(
+        config.projectId
+      )}/env/${encodeURIComponent(env.id!)}${delPrefix}`,
+      {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${config.vercelToken}` },
+        signal,
+        cache: "no-store",
+      }
+    ).catch(() => null);
+  }
+}
+
 /**
- * Upserts TIDAL_ACCOUNTS env var on Vercel and triggers a production redeploy.
- * Returns null if Vercel credentials are not configured.
+ * Upserts TIDAL_ACCOUNTS and/or NETEASE_API_URL env vars on Vercel and triggers
+ * a production redeploy. Returns null if Vercel credentials are not configured.
  */
-export async function syncAccountsToVercel(
-  accounts: TidalAccountConfig[],
+export async function syncSettingsToVercel(
+  options: {
+    accounts?: TidalAccountConfig[];
+    neteaseApiUrl?: string;
+  },
   signal?: AbortSignal
 ): Promise<VercelSyncResult | null> {
   const config = readVercelConfig();
   if (!config) return null;
-
-  const { vercelToken, projectId, teamQuery } = config;
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), VERCEL_TIMEOUT_MS);
@@ -185,63 +295,70 @@ export async function syncAccountsToVercel(
     ? AbortSignal.any([signal, controller.signal])
     : controller.signal;
 
+  const accountCount = options.accounts?.length ?? loadTidalAccounts().length;
+  let neteaseApiUrlSynced: boolean | undefined;
+  const syncedKeys: string[] = [];
+
   try {
-    const upsertUrl = `${VERCEL_API_BASE}/v10/projects/${encodeURIComponent(
-      projectId
-    )}/env?upsert=true${teamQuery}`;
-
-    const upsertRes = await fetch(upsertUrl, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${vercelToken}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        key: "TIDAL_ACCOUNTS",
-        value: JSON.stringify(accounts),
-        type: "encrypted",
-        target: ["production", "preview"],
-      }),
-      signal: mergedSignal,
-      cache: "no-store",
-    });
-
-    if (!upsertRes.ok) {
-      const errText = await upsertRes.text().catch(() => "");
-      let detail = `Vercel env upsert failed (${upsertRes.status})`;
-      if (errText) {
-        try {
-          const parsed = JSON.parse(errText) as {
-            error?: { message?: string };
-          };
-          if (parsed.error?.message) {
-            detail = parsed.error.message;
-          }
-        } catch {
-          // non-JSON error body
-        }
+    if (options.accounts !== undefined) {
+      const res = await upsertVercelEnvVar(
+        config,
+        "TIDAL_ACCOUNTS",
+        JSON.stringify(options.accounts),
+        mergedSignal
+      );
+      if (!res.ok) {
+        return {
+          ok: false,
+          envUpdated: false,
+          redeployTriggered: false,
+          deploymentId: null,
+          accountCount,
+          neteaseApiUrlSynced: false,
+          message: res.message,
+        };
       }
-      return {
-        ok: false,
-        envUpdated: false,
-        redeployTriggered: false,
-        deploymentId: null,
-        accountCount: accounts.length,
-        message: detail,
-      };
+      syncedKeys.push("TIDAL_ACCOUNTS");
     }
 
+    if (options.neteaseApiUrl !== undefined) {
+      if (options.neteaseApiUrl === "") {
+        await deleteVercelEnvVar(config, "NETEASE_API_URL", mergedSignal);
+      } else {
+        const res = await upsertVercelEnvVar(
+          config,
+          "NETEASE_API_URL",
+          options.neteaseApiUrl,
+          mergedSignal
+        );
+        if (!res.ok) {
+          return {
+            ok: false,
+            envUpdated: syncedKeys.length > 0,
+            redeployTriggered: false,
+            deploymentId: null,
+            accountCount,
+            neteaseApiUrlSynced: false,
+            message: res.message,
+          };
+        }
+      }
+      neteaseApiUrlSynced = true;
+      syncedKeys.push("NETEASE_API_URL");
+    }
+
+    const keysLabel = syncedKeys.join(" & ") || "Environment";
     let redeployTriggered = false;
     let deploymentId: string | null = null;
-    let redeployDetail = "Environment variable updated.";
+    let redeployDetail = `${keysLabel} updated.`;
 
     const listUrl = `${VERCEL_API_BASE}/v6/deployments?projectId=${encodeURIComponent(
-      projectId
-    )}&limit=1${teamQuery}`;
+      config.projectId
+    )}&limit=1${config.teamQuery}`;
 
     const listRes = await fetch(listUrl, {
       method: "GET",
-      headers: { Authorization: `Bearer ${vercelToken}` },
+      headers: { Authorization: `Bearer ${config.vercelToken}` },
       signal: mergedSignal,
       cache: "no-store",
     });
@@ -260,7 +377,7 @@ export async function syncAccountsToVercel(
         const deployRes = await fetch(deployUrl, {
           method: "POST",
           headers: {
-            Authorization: `Bearer ${vercelToken}`,
+            Authorization: `Bearer ${config.vercelToken}`,
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
@@ -279,16 +396,15 @@ export async function syncAccountsToVercel(
           };
           redeployTriggered = true;
           deploymentId = deployData.id ?? deployData.uid ?? null;
-          redeployDetail = "TIDAL_ACCOUNTS synced and redeploy triggered.";
+          redeployDetail = `${keysLabel} synced and redeploy triggered.`;
         } else {
-          redeployDetail = `TIDAL_ACCOUNTS synced, but redeploy failed (${deployRes.status}).`;
+          redeployDetail = `${keysLabel} synced, but redeploy failed (${deployRes.status}).`;
         }
       } else {
-        redeployDetail =
-          "TIDAL_ACCOUNTS synced, but no existing deployment was found to redeploy.";
+        redeployDetail = `${keysLabel} synced, but no existing deployment was found to redeploy.`;
       }
     } else {
-      redeployDetail = `TIDAL_ACCOUNTS synced, but listing deployments failed (${listRes.status}).`;
+      redeployDetail = `${keysLabel} synced, but listing deployments failed (${listRes.status}).`;
     }
 
     return {
@@ -296,12 +412,24 @@ export async function syncAccountsToVercel(
       envUpdated: true,
       redeployTriggered,
       deploymentId,
-      accountCount: accounts.length,
+      accountCount,
+      ...(neteaseApiUrlSynced !== undefined ? { neteaseApiUrlSynced } : {}),
       message: redeployDetail,
     };
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * Upserts TIDAL_ACCOUNTS env var on Vercel and triggers a production redeploy.
+ * Returns null if Vercel credentials are not configured.
+ */
+export async function syncAccountsToVercel(
+  accounts: TidalAccountConfig[],
+  signal?: AbortSignal
+): Promise<VercelSyncResult | null> {
+  return syncSettingsToVercel({ accounts }, signal);
 }
 
 /**

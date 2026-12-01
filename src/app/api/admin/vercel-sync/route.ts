@@ -7,8 +7,9 @@ import {
   mergeAccountIntoPool,
   removeAccountsFromPool,
   sanitizeAccountForPreview,
-  syncAccountsToVercel,
+  syncSettingsToVercel,
   validateAccounts,
+  validateNetEaseApiUrl,
 } from "@/lib/vercel-sync";
 
 export const runtime = "nodejs";
@@ -21,7 +22,12 @@ export async function POST(req: Request) {
   const authError = requireAdminAuth(req);
   if (authError) return authError;
 
-  let body: { accounts?: unknown; removeIds?: unknown; merge?: unknown };
+  let body: {
+    accounts?: unknown;
+    removeIds?: unknown;
+    merge?: unknown;
+    neteaseApiUrl?: unknown;
+  };
   try {
     const parsed: unknown = await req.json();
     if (!parsed || typeof parsed !== "object") {
@@ -32,7 +38,12 @@ export async function POST(req: Request) {
         ADMIN_CORS_HEADERS
       );
     }
-    body = parsed as { accounts?: unknown; removeIds?: unknown; merge?: unknown };
+    body = parsed as {
+      accounts?: unknown;
+      removeIds?: unknown;
+      merge?: unknown;
+      neteaseApiUrl?: unknown;
+    };
   } catch {
     return errorResponse(
       400,
@@ -42,7 +53,8 @@ export async function POST(req: Request) {
     );
   }
 
-  const rawAccounts = Array.isArray(body.accounts) ? body.accounts : [];
+  const hasAccountsArray = Array.isArray(body.accounts);
+  const rawAccounts = hasAccountsArray ? (body.accounts as unknown[]) : [];
   const removeIds = Array.isArray(body.removeIds)
     ? body.removeIds
         .filter((id): id is string => typeof id === "string")
@@ -50,40 +62,57 @@ export async function POST(req: Request) {
         .filter((id) => id.length > 0)
     : [];
   const shouldMerge = body.merge === true || removeIds.length > 0;
+  const hasNetEaseField = body.neteaseApiUrl !== undefined;
 
-  if (!Array.isArray(body.accounts) && removeIds.length === 0) {
+  if (!hasAccountsArray && removeIds.length === 0 && !hasNetEaseField) {
     return errorResponse(
       400,
       "invalid_request",
-      "accounts array or removeIds array is required",
+      "accounts array, removeIds array, or neteaseApiUrl is required",
       ADMIN_CORS_HEADERS
     );
   }
 
-  const { accounts: validatedAccounts, invalidIndices } =
-    validateAccounts(rawAccounts);
-
-  if (invalidIndices.length > 0) {
-    return errorResponse(
-      400,
-      "invalid_accounts",
-      `Invalid account configuration at index(es): ${invalidIndices.join(", ")}`,
-      ADMIN_CORS_HEADERS
-    );
+  let validatedNetEaseUrl: string | undefined;
+  if (hasNetEaseField) {
+    const urlCheck = validateNetEaseApiUrl(body.neteaseApiUrl);
+    if (!urlCheck.ok) {
+      return errorResponse(
+        400,
+        "invalid_netease_url",
+        urlCheck.error,
+        ADMIN_CORS_HEADERS
+      );
+    }
+    validatedNetEaseUrl = urlCheck.value;
   }
 
-  let targetAccounts: TidalAccountConfig[];
-  if (shouldMerge) {
-    let pool = await fetchLatestAccountsFromVercel();
-    if (removeIds.length > 0) {
-      pool = removeAccountsFromPool(removeIds, pool);
+  let targetAccounts: TidalAccountConfig[] | undefined;
+  if (hasAccountsArray || removeIds.length > 0) {
+    const { accounts: validatedAccounts, invalidIndices } =
+      validateAccounts(rawAccounts);
+
+    if (invalidIndices.length > 0) {
+      return errorResponse(
+        400,
+        "invalid_accounts",
+        `Invalid account configuration at index(es): ${invalidIndices.join(", ")}`,
+        ADMIN_CORS_HEADERS
+      );
     }
-    for (const acc of validatedAccounts) {
-      pool = mergeAccountIntoPool(acc, pool);
+
+    if (shouldMerge) {
+      let pool = await fetchLatestAccountsFromVercel();
+      if (removeIds.length > 0) {
+        pool = removeAccountsFromPool(removeIds, pool);
+      }
+      for (const acc of validatedAccounts) {
+        pool = mergeAccountIntoPool(acc, pool);
+      }
+      targetAccounts = pool;
+    } else {
+      targetAccounts = validatedAccounts;
     }
-    targetAccounts = pool;
-  } else {
-    targetAccounts = validatedAccounts;
   }
 
   const missing = getMissingVercelConfig();
@@ -95,14 +124,31 @@ export async function POST(req: Request) {
         message: `Automatic Vercel sync is unavailable because ${missing.join(
           " and "
         )} ${missing.length > 1 ? "are" : "is"} not configured on the server.`,
-        tidalAccountsJson: JSON.stringify(targetAccounts),
+        ...(targetAccounts !== undefined
+          ? { tidalAccountsJson: JSON.stringify(targetAccounts) }
+          : {}),
+        ...(validatedNetEaseUrl !== undefined
+          ? { neteaseApiUrl: validatedNetEaseUrl }
+          : {}),
         instructions: {
-          envKey: "TIDAL_ACCOUNTS",
+          envKey:
+            targetAccounts !== undefined ? "TIDAL_ACCOUNTS" : "NETEASE_API_URL",
           targets: ["production", "preview"],
-          sanitizedPreview: targetAccounts.map(sanitizeAccountForPreview),
+          ...(targetAccounts !== undefined
+            ? { sanitizedPreview: targetAccounts.map(sanitizeAccountForPreview) }
+            : {}),
           steps: [
             "Open your Vercel project -> Settings -> Environment Variables.",
-            "Set TIDAL_ACCOUNTS to the JSON array of your Tidal accounts for Production and Preview.",
+            ...(targetAccounts !== undefined
+              ? [
+                  "Set TIDAL_ACCOUNTS to the JSON array of your Tidal accounts for Production and Preview.",
+                ]
+              : []),
+            ...(validatedNetEaseUrl !== undefined
+              ? [
+                  "Set NETEASE_API_URL to your NeteaseCloudMusicApi base URL (or remove it for Direct public mode).",
+                ]
+              : []),
             "Trigger a new deployment in Vercel for the updated environment variable to take effect.",
           ],
         },
@@ -116,7 +162,12 @@ export async function POST(req: Request) {
   }
 
   try {
-    const result = await syncAccountsToVercel(targetAccounts);
+    const result = await syncSettingsToVercel({
+      ...(targetAccounts !== undefined ? { accounts: targetAccounts } : {}),
+      ...(validatedNetEaseUrl !== undefined
+        ? { neteaseApiUrl: validatedNetEaseUrl }
+        : {}),
+    });
 
     if (!result) {
       return errorResponse(

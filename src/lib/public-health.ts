@@ -1,4 +1,12 @@
 import {
+  probeArchiveHealth,
+  type ArchiveHealthProbe,
+} from "@/lib/providers/archive";
+import {
+  probeNetEaseHealth,
+  type NetEaseHealthProbe,
+} from "@/lib/providers/netease";
+import {
   getRoundRobinPointer,
   loadTidalAccounts,
   probeAccountsPool,
@@ -17,8 +25,13 @@ export interface PublicAccountHealth {
   detail: string;
 }
 
+export interface PublicDedicatedRoutesHealth {
+  netease: NetEaseHealthProbe;
+  archive: ArchiveHealthProbe;
+}
+
 export interface PublicStatusResponse {
-  version: "5.2.0";
+  version: "5.5.0";
   system: {
     status: PublicSystemStatus;
     region: "sin1";
@@ -44,9 +57,11 @@ export interface PublicStatusResponse {
     bypassedSlotsCount: number;
   };
   accounts: PublicAccountHealth[];
+  dedicatedRoutes: PublicDedicatedRoutesHealth;
 }
 
 export const PUBLIC_PROBE_TIMEOUT_MS = 4000;
+export const DEDICATED_ROUTE_PROBE_TIMEOUT_MS = 3000;
 export const PUBLIC_HEALTH_CACHE_TTL_MS = 60_000;
 
 interface PublicHealthGlobals {
@@ -138,9 +153,11 @@ function resolveSystemStatus(
   return "operational";
 }
 
-function buildEmptyPublicStatus(): PublicStatusResponse {
+function buildEmptyPublicStatus(
+  dedicatedRoutes: PublicDedicatedRoutesHealth
+): PublicStatusResponse {
   return {
-    version: "5.2.0",
+    version: "5.5.0",
     system: {
       status: "offline",
       region: "sin1",
@@ -166,20 +183,31 @@ function buildEmptyPublicStatus(): PublicStatusResponse {
       bypassedSlotsCount: 0,
     },
     accounts: [],
+    dedicatedRoutes,
   };
 }
 
 async function runSanitizedPoolProbe(): Promise<PublicStatusResponse> {
   const configured = loadTidalAccounts();
-  if (configured.length === 0) {
-    return buildEmptyPublicStatus();
+
+  const [poolProbe, neteaseHealth, archiveHealth] = await Promise.all([
+    configured.length > 0
+      ? probeAccountsPool(configured, PUBLIC_PROBE_TIMEOUT_MS)
+      : Promise.resolve(null),
+    probeNetEaseHealth({ timeoutMs: DEDICATED_ROUTE_PROBE_TIMEOUT_MS }),
+    probeArchiveHealth({ timeoutMs: DEDICATED_ROUTE_PROBE_TIMEOUT_MS }),
+  ]);
+
+  const dedicatedRoutes: PublicDedicatedRoutesHealth = {
+    netease: neteaseHealth,
+    archive: archiveHealth,
+  };
+
+  if (!poolProbe) {
+    return buildEmptyPublicStatus(dedicatedRoutes);
   }
 
-  const { summary, results } = await probeAccountsPool(
-    configured,
-    PUBLIC_PROBE_TIMEOUT_MS
-  );
-
+  const { summary, results } = poolProbe;
   const accounts = results.map((res, idx) => sanitizeAccountHealth(res, idx));
   const healthySlots = accounts
     .filter((a) => a.status === "healthy")
@@ -189,7 +217,7 @@ async function runSanitizedPoolProbe(): Promise<PublicStatusResponse> {
     .map((a) => a.slot);
 
   return {
-    version: "5.2.0",
+    version: "5.5.0",
     system: {
       status: resolveSystemStatus(summary.total, summary.healthy),
       region: "sin1",
@@ -215,12 +243,14 @@ async function runSanitizedPoolProbe(): Promise<PublicStatusResponse> {
       bypassedSlotsCount: bypassedSlots.length,
     },
     accounts,
+    dedicatedRoutes,
   };
 }
 
 /**
- * Returns sanitized public Tidal account pool health and pipeline metadata,
- * protected by a 60-second in-memory cache and in-flight probe deduplication.
+ * Returns sanitized public Tidal account pool health, dedicated NetEase/Archive
+ * route probes, and pipeline metadata, protected by a 60-second in-memory cache
+ * and in-flight probe deduplication.
  */
 export async function getPublicPoolHealth(): Promise<PublicStatusResponse> {
   const globals = getPublicHealthGlobals();

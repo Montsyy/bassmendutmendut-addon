@@ -28,17 +28,29 @@ export async function GET(req: NextRequest) {
   const encodedKey = encodeURIComponent(resolved.key);
   const baseUrl = `${origin}/u/${encodedKey}`;
   const manifestUrl = `${baseUrl}/manifest.json`;
+  const neteaseBaseUrl = `${baseUrl}/netease`;
+  const neteaseManifestUrl = `${neteaseBaseUrl}/manifest.json`;
+  const neteaseStreamBaseUrl = `${neteaseBaseUrl}/stream`;
+  const archiveBaseUrl = `${baseUrl}/archive`;
+  const archiveManifestUrl = `${archiveBaseUrl}/manifest.json`;
+  const archiveStreamBaseUrl = `${archiveBaseUrl}/stream`;
 
   return jsonResponse(
     {
       name: "bassnyamendutmendut",
-      version: "5.2.0",
+      version: "5.5.0",
       origin,
       manifestKey: resolved.key,
       baseUrl,
       manifestUrl,
       searchUrl: `${baseUrl}/search`,
       streamBaseUrl: `${baseUrl}/stream`,
+      neteaseBaseUrl,
+      neteaseManifestUrl,
+      neteaseStreamBaseUrl,
+      archiveBaseUrl,
+      archiveManifestUrl,
+      archiveStreamBaseUrl,
       keySource: resolved.source,
     },
     {

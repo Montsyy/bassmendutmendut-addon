@@ -45,7 +45,7 @@ export async function GET(
   const manifest = {
     id: "tech.mendut.bassnyamendutmendut",
     name: "bassnyamendutmendut",
-    version: "5.2.0",
+    version: "5.5.0",
     description: "Zero-proxy Tidal Hi-Res & Lossless BitChord addon",
     origin: scopedOrigin,
     homepage: scopedOrigin,

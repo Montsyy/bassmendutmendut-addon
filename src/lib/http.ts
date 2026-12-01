@@ -87,6 +87,24 @@ export function optionsResponse(extraHeaders?: Record<string, string>): NextResp
   });
 }
 
+interface HttpStatusError {
+  status: number;
+  code: string;
+  message: string;
+}
+
+function isHttpStatusError(err: unknown): err is HttpStatusError {
+  if (!(err instanceof Error)) return false;
+  const record = err as unknown as Record<string, unknown>;
+  return (
+    typeof record.status === "number" &&
+    Number.isInteger(record.status) &&
+    record.status >= 400 &&
+    record.status < 600 &&
+    typeof record.code === "string"
+  );
+}
+
 export function handleRouteError(err: unknown): NextResponse {
   if (err instanceof TidalPoolError) {
     const headers: Record<string, string> = {};
@@ -94,6 +112,10 @@ export function handleRouteError(err: unknown): NextResponse {
       headers["Retry-After"] = String(err.retryAfterSeconds);
     }
     return errorResponse(err.status, err.code, err.message, headers);
+  }
+
+  if (isHttpStatusError(err)) {
+    return errorResponse(err.status, err.code, err.message);
   }
 
   const message =
