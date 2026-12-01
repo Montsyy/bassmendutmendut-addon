@@ -36,7 +36,7 @@ export async function GET(req: NextRequest) {
       addon: {
         id: "tech.mendut.bassnyamendutmendut",
         name: "bassnyamendutmendut",
-        version: "4.2.0",
+        version: "2.5.0",
       },
       origin,
       baseUrl,

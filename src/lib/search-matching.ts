@@ -29,7 +29,13 @@ export interface RankableTrack {
   artist: string;
   artists: string[];
   duration: number | null;
+  audioQuality?: string | { tier?: string } | null;
+  mediaMetadata?: { tags?: string[] } | null;
+  audioModes?: string[];
+  isFlac?: boolean;
 }
+
+export const DISQUALIFIED_TRACK_SCORE = -10_000;
 
 const VARIANT_KEYWORDS = [
   "live",
@@ -279,11 +285,101 @@ export function buildSearchQueries(options: {
   return dedupeStrings(queries);
 }
 
-/** Score a Tidal track against extracted title, artist, and optional duration. */
+function extractRawQualityString(
+  audioQuality: RankableTrack["audioQuality"]
+): string {
+  if (typeof audioQuality === "string") {
+    return audioQuality.trim().toUpperCase();
+  }
+  if (audioQuality && typeof audioQuality.tier === "string") {
+    return audioQuality.tier.trim().toUpperCase();
+  }
+  return "";
+}
+
+function hasExplicitQualityMetadata(track: RankableTrack): boolean {
+  return (
+    track.audioQuality !== undefined ||
+    track.mediaMetadata !== undefined ||
+    track.isFlac !== undefined ||
+    (Array.isArray(track.audioModes) && track.audioModes.length > 0)
+  );
+}
+
+/** Returns 2 for Hi-Res FLAC, 1 for 16-bit Lossless FLAC, 0 for non-FLAC/unknown. */
+export function getFlacTierPriority(
+  track: Pick<
+    RankableTrack,
+    "audioQuality" | "mediaMetadata" | "audioModes" | "isFlac"
+  >
+): 0 | 1 | 2 {
+  if (track.isFlac === false) return 0;
+
+  const modes = Array.isArray(track.audioModes)
+    ? track.audioModes.map((m) => m.trim().toUpperCase()).filter(Boolean)
+    : [];
+  if (modes.includes("DOLBY_ATMOS") && !modes.includes("STEREO")) {
+    return 0;
+  }
+
+  const rawTags = Array.isArray(track.mediaMetadata?.tags)
+    ? track.mediaMetadata.tags
+    : null;
+  const tags = rawTags
+    ? rawTags.map((t) => t.trim().toUpperCase()).filter(Boolean)
+    : [];
+
+  if (tags.includes("HIRES_LOSSLESS") || tags.includes("HI_RES_LOSSLESS")) {
+    return 2;
+  }
+  if (tags.includes("LOSSLESS")) {
+    return 1;
+  }
+  if (rawTags !== null && tags.length > 0) {
+    return 0;
+  }
+
+  const rawQuality = extractRawQualityString(track.audioQuality);
+  if (
+    rawQuality === "HI_RES_LOSSLESS" ||
+    rawQuality === "HIRES_LOSSLESS" ||
+    rawQuality === "HI_RES"
+  ) {
+    return 2;
+  }
+  if (rawQuality === "LOSSLESS") {
+    return 1;
+  }
+
+  if (track.isFlac === true && rawQuality === "" && rawTags === null) {
+    return 1;
+  }
+
+  return 0;
+}
+
+/** Returns true iff the track advertises LOSSLESS or HIRES_LOSSLESS stereo FLAC capability. */
+export function isTrackFlacCapable(
+  track: Pick<
+    RankableTrack,
+    "audioQuality" | "mediaMetadata" | "audioModes" | "isFlac"
+  >
+): boolean {
+  return getFlacTierPriority(track) > 0;
+}
+
+/** Score a Tidal track against extracted title, artist, duration, and strict FLAC capability. */
 export function scoreTrackForRanking(
   track: RankableTrack,
   context: SearchMatchContext
 ): number {
+  const hasQualityInfo = hasExplicitQualityMetadata(track);
+  const flacPriority = hasQualityInfo ? getFlacTierPriority(track) : 0;
+
+  if (hasQualityInfo && flacPriority === 0) {
+    return DISQUALIFIED_TRACK_SCORE;
+  }
+
   let score = 0;
   const trackTitleNorm = normalizeMatchText(track.title);
   const trackArtistNorm = normalizeMatchText(track.artist);
@@ -356,5 +452,32 @@ export function scoreTrackForRanking(
     else if (diff > 30) score -= 20;
   }
 
+  if (flacPriority === 2) score += 15;
+  else if (flacPriority === 1) score += 10;
+
   return score;
+}
+
+/**
+ * Ranks search candidates against context, disqualifying non-FLAC tracks when
+ * strictFlac is enabled (default true for BitChord auto-resolution).
+ */
+export function rankSearchMatches<T extends RankableTrack>(
+  tracks: T[],
+  context: SearchMatchContext,
+  options?: { strictFlac?: boolean }
+): T[] {
+  const strictFlac = options?.strictFlac ?? true;
+  const eligible = strictFlac
+    ? tracks.filter((track) => isTrackFlacCapable(track))
+    : tracks;
+
+  return eligible
+    .map((track, idx) => ({
+      track,
+      idx,
+      score: scoreTrackForRanking(track, context),
+    }))
+    .sort((a, b) => b.score - a.score || a.idx - b.idx)
+    .map((entry) => entry.track);
 }

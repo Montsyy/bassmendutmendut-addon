@@ -45,8 +45,8 @@ export async function GET(
   const manifest = {
     id: "tech.mendut.bassnyamendutmendut",
     name: "bassnyamendutmendut",
-    version: "4.2.0",
-    description: "Zero-proxy Tidal Hi-Res & Lossless BitChord addon",
+    version: "2.5.0",
+    description: "Zero-proxy Tidal Strict FLAC (16-bit & 24-bit) BitChord addon",
     origin: scopedOrigin,
     homepage: scopedOrigin,
     resources: ["search", "stream"],
@@ -62,19 +62,11 @@ export async function GET(
         options: [
           {
             value: "max",
-            label: "Hi-Res & Dolby Atmos (24-bit / 192 kHz FLAC)",
+            label: "Hi-Res FLAC (24-bit / up to 192 kHz)",
           },
           {
             value: "lossless",
             label: "CD Lossless (16-bit / 44.1 kHz FLAC)",
-          },
-          {
-            value: "high",
-            label: "High Fidelity (320 kbps AAC)",
-          },
-          {
-            value: "low",
-            label: "Data Saver (96 kbps AAC)",
           },
         ],
       },

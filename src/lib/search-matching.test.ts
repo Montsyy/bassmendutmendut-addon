@@ -4,9 +4,12 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const {
+  DISQUALIFIED_TRACK_SCORE,
   buildSearchQueries,
   extractArtistCandidates,
   extractTitleCandidates,
+  isTrackFlacCapable,
+  rankSearchMatches,
   scoreTrackForRanking,
 } = require("./search-matching.ts") as typeof import("./search-matching");
 
@@ -110,5 +113,98 @@ describe("scoreTrackForRanking", () => {
 
     assert.ok(exact >= 180, `Expected high score, got ${exact}`);
     assert.ok(exact > karaoke);
+  });
+
+  it("disqualifies non-FLAC Single and selects FLAC Album candidate", () => {
+    const ctx = {
+      title: extractTitleCandidates("Midnight Signal"),
+      artist: extractArtistCandidates("Example Artist"),
+      durationSec: 242,
+    };
+
+    const nonFlacSingle = {
+      id: "100",
+      title: "Midnight Signal",
+      artist: "Example Artist",
+      artists: ["Example Artist"],
+      duration: 242,
+      audioQuality: "HIGH",
+      mediaMetadata: { tags: [] },
+      audioModes: ["STEREO"],
+    };
+
+    const flacAlbumTrack = {
+      id: "101",
+      title: "Midnight Signal",
+      artist: "Example Artist",
+      artists: ["Example Artist"],
+      duration: 242,
+      audioQuality: "LOSSLESS",
+      mediaMetadata: { tags: ["LOSSLESS"] },
+      audioModes: ["STEREO"],
+    };
+
+    const hiResAlbumTrack = {
+      id: "102",
+      title: "Midnight Signal",
+      artist: "Example Artist",
+      artists: ["Example Artist"],
+      duration: 242,
+      audioQuality: "HI_RES_LOSSLESS",
+      mediaMetadata: { tags: ["LOSSLESS", "HIRES_LOSSLESS"] },
+      audioModes: ["STEREO"],
+    };
+
+    assert.equal(isTrackFlacCapable(nonFlacSingle), false);
+    assert.equal(isTrackFlacCapable(flacAlbumTrack), true);
+    assert.equal(isTrackFlacCapable(hiResAlbumTrack), true);
+
+    assert.equal(
+      scoreTrackForRanking(nonFlacSingle, ctx),
+      DISQUALIFIED_TRACK_SCORE
+    );
+    assert.ok(
+      scoreTrackForRanking(hiResAlbumTrack, ctx) >
+        scoreTrackForRanking(flacAlbumTrack, ctx)
+    );
+
+    const strictRanked = rankSearchMatches(
+      [nonFlacSingle, flacAlbumTrack, hiResAlbumTrack],
+      ctx,
+      { strictFlac: true }
+    );
+    assert.deepEqual(
+      strictRanked.map((t) => t.id),
+      ["102", "101"]
+    );
+
+    const adminUnfiltered = rankSearchMatches(
+      [nonFlacSingle, flacAlbumTrack],
+      ctx,
+      { strictFlac: false }
+    );
+    assert.deepEqual(
+      adminUnfiltered.map((t) => t.id),
+      ["101", "100"]
+    );
+  });
+
+  it("rejects Atmos-only tracks from FLAC capability", () => {
+    assert.equal(
+      isTrackFlacCapable({
+        audioQuality: "LOW",
+        mediaMetadata: { tags: ["DOLBY_ATMOS"] },
+        audioModes: ["DOLBY_ATMOS"],
+      }),
+      false
+    );
+    assert.equal(
+      isTrackFlacCapable({
+        audioQuality: "LOSSLESS",
+        mediaMetadata: { tags: ["LOSSLESS"] },
+        audioModes: ["STEREO", "DOLBY_ATMOS"],
+      }),
+      true
+    );
   });
 });

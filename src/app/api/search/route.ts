@@ -48,7 +48,7 @@ export async function GET(req: NextRequest) {
 
     if (type === "all") {
       const [tracks, albums] = await Promise.all([
-        searchTracks({ query: q, limit }),
+        searchTracks({ query: q, limit, strictFlacOnly: false }),
         searchAlbums({ query: q, limit }),
       ]);
       return jsonResponse(
@@ -57,7 +57,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const tracks = await searchTracks({ query: q, limit });
+    const tracks = await searchTracks({ query: q, limit, strictFlacOnly: false });
     return jsonResponse(
       { tracks },
       { status: 200, cacheControl: "no-store", headers: ADMIN_CORS_HEADERS }

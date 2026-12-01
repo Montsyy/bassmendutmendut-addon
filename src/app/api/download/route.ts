@@ -13,8 +13,10 @@ import { getBaseUrl } from "@/lib/origin";
 import {
   buildSafeFilename,
   getTrackById,
+  normalizeQualityTier,
   resolveStream,
 } from "@/lib/tidal-client";
+import { TidalPoolError } from "@/lib/tidal-pool";
 
 export const runtime = "nodejs";
 
@@ -38,7 +40,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const quality = sp.get("quality")?.trim() || "LOSSLESS";
+    const quality = normalizeQualityTier(sp.get("quality")?.trim() || "LOSSLESS");
     const mode = (sp.get("mode")?.trim() || "json").toLowerCase();
     if (mode !== "json" && mode !== "redirect") {
       return errorResponse(
@@ -64,6 +66,14 @@ export async function GET(req: NextRequest) {
         atmos: "off",
       }),
     ]);
+
+    if (stream.codec !== "flac" || stream.container !== "flac") {
+      throw new TidalPoolError(
+        "FLAC stream not available for download",
+        404,
+        "not_found"
+      );
+    }
 
     const filename = buildSafeFilename(track, stream.container);
 

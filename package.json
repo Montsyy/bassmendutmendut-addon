@@ -1,13 +1,14 @@
 {
   "name": "bassnyamendutmendut",
-  "version": "4.2.0",
+  "version": "2.5.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint src",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test src/lib/search-matching.test.ts src/lib/strict-flac.test.ts"
   },
   "dependencies": {
     "next": "^16.0.0",
