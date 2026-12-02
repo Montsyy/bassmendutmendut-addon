@@ -6,16 +6,20 @@ import type { ActivePlayback } from "./AudioPlayerBar";
 import { downloadTrackDirect, type DownloadProgress } from "./flac-tags";
 import {
   IconAlertCircle,
+  IconArchive,
   IconCheck,
   IconChevronDown,
   IconDisc,
   IconDownload,
+  IconMusic,
   IconPlay,
+  IconRadio,
   IconSearch,
 } from "./icons";
 import type {
   AddonStream,
   ApiErrorPayload,
+  CatalogSource,
   NormalizedAlbum,
   NormalizedTrack,
   UiQualityTier,
@@ -26,6 +30,8 @@ type SearchType = "tracks" | "albums";
 interface CatalogBrowserProps {
   adminPassword: string;
   streamBaseUrl: string | null;
+  neteaseStreamBaseUrl: string | null;
+  archiveStreamBaseUrl: string | null;
   activeTrackId: string | null;
   onPlayStream: (playback: ActivePlayback) => void;
 }
@@ -33,6 +39,28 @@ interface CatalogBrowserProps {
 interface TrackDownloadState {
   status: "downloading" | "done" | "error";
   label: string;
+}
+
+const SOURCE_OPTIONS: Array<{
+  id: CatalogSource;
+  label: string;
+  shortNote: string;
+}> = [
+  { id: "tidal", label: "Tidal", shortNote: "Hi-Res / Lossless" },
+  { id: "netease", label: "NetEase Non-VIP", shortNote: "Strict Non-VIP" },
+  { id: "archive", label: "Internet Archive", shortNote: "Public Audio" },
+];
+
+function renderSourceIcon(source: CatalogSource) {
+  switch (source) {
+    case "netease":
+      return <IconMusic className="h-3.5 w-3.5 text-sky-400" />;
+    case "archive":
+      return <IconArchive className="h-3.5 w-3.5 text-zinc-300" />;
+    case "tidal":
+    default:
+      return <IconRadio className="h-3.5 w-3.5 text-emerald-400" />;
+  }
 }
 
 function formatDuration(seconds: number | null): string {
@@ -59,9 +87,13 @@ function formatQualityBadge(track: NormalizedTrack): string {
 export function CatalogBrowser({
   adminPassword,
   streamBaseUrl,
+  neteaseStreamBaseUrl,
+  archiveStreamBaseUrl,
   activeTrackId,
   onPlayStream,
 }: CatalogBrowserProps) {
+  const [source, setSource] = useState<CatalogSource>("tidal");
+  const [resultsSource, setResultsSource] = useState<CatalogSource>("tidal");
   const [query, setQuery] = useState("");
   const [searchType, setSearchType] = useState<SearchType>("tracks");
   const [quality, setQuality] = useState<UiQualityTier>("LOSSLESS");
@@ -79,6 +111,20 @@ export function CatalogBrowser({
   >({});
   const [actionError, setActionError] = useState<string | null>(null);
 
+  const handleSourceChange = (nextSource: CatalogSource) => {
+    if (nextSource === source) return;
+    setSource(nextSource);
+    if (nextSource !== "tidal") {
+      setSearchType("tracks");
+    }
+    setTracks([]);
+    setAlbums([]);
+    setExpandedAlbums({});
+    setHasSearched(false);
+    setError(null);
+    setActionError(null);
+  };
+
   const handleSearch = async (e: FormEvent) => {
     e.preventDefault();
     const trimmed = query.trim();
@@ -87,6 +133,8 @@ export function CatalogBrowser({
       return;
     }
 
+    const effectiveType: SearchType = source === "tidal" ? searchType : "tracks";
+
     setLoading(true);
     setError(null);
     setActionError(null);
@@ -94,7 +142,7 @@ export function CatalogBrowser({
 
     try {
       const res = await fetch(
-        `/api/search?q=${encodeURIComponent(trimmed)}&type=${encodeURIComponent(searchType)}&quality=${encodeURIComponent(quality)}&limit=20`,
+        `/api/search?q=${encodeURIComponent(trimmed)}&source=${encodeURIComponent(source)}&type=${encodeURIComponent(effectiveType)}&quality=${encodeURIComponent(quality)}&limit=20`,
         {
           cache: "no-store",
           headers: {
@@ -105,20 +153,24 @@ export function CatalogBrowser({
       const data = (await res.json().catch(() => ({}))) as {
         tracks?: NormalizedTrack[];
         albums?: NormalizedAlbum[];
+        source?: CatalogSource;
       } & ApiErrorPayload;
 
       if (!res.ok) {
         throw new Error(data.message || `Search failed (${res.status})`);
       }
 
+      setResultsSource(data.source ?? source);
       setTracks(Array.isArray(data.tracks) ? data.tracks : []);
-      setAlbums(Array.isArray(data.albums) ? data.albums : []);
+      setAlbums(
+        source === "tidal" && Array.isArray(data.albums) ? data.albums : []
+      );
       setExpandedAlbums({});
     } catch (err) {
       setTracks([]);
       setAlbums([]);
       setError(
-        err instanceof Error ? err.message : "Failed to search Tidal catalog"
+        err instanceof Error ? err.message : "Failed to search catalog"
       );
     } finally {
       setLoading(false);
@@ -127,7 +179,14 @@ export function CatalogBrowser({
 
   const handlePlayTrack = useCallback(
     async (track: NormalizedTrack) => {
-      if (!streamBaseUrl) {
+      const targetStreamBaseUrl =
+        resultsSource === "netease"
+          ? neteaseStreamBaseUrl
+          : resultsSource === "archive"
+            ? archiveStreamBaseUrl
+            : streamBaseUrl;
+
+      if (!targetStreamBaseUrl) {
         setActionError(
           "Private stream endpoint is still loading. Refresh the admin manifest card above."
         );
@@ -137,8 +196,12 @@ export function CatalogBrowser({
       setLoadingPlayId(track.id);
       setActionError(null);
       try {
+        const streamQuery =
+          resultsSource === "tidal"
+            ? `?quality=${encodeURIComponent(quality)}&atmos=off`
+            : "";
         const res = await fetch(
-          `${streamBaseUrl}/${encodeURIComponent(track.id)}?quality=${encodeURIComponent(quality)}&atmos=off`,
+          `${targetStreamBaseUrl}/${encodeURIComponent(track.id)}${streamQuery}`,
           { cache: "no-store" }
         );
         const data = (await res.json().catch(() => ({}))) as AddonStream &
@@ -163,11 +226,20 @@ export function CatalogBrowser({
         setLoadingPlayId(null);
       }
     },
-    [quality, streamBaseUrl, onPlayStream]
+    [
+      archiveStreamBaseUrl,
+      neteaseStreamBaseUrl,
+      onPlayStream,
+      quality,
+      resultsSource,
+      streamBaseUrl,
+    ]
   );
 
   const handleDownloadTrack = useCallback(
     async (track: NormalizedTrack) => {
+      if (resultsSource !== "tidal") return;
+
       setActionError(null);
       setDownloadStates((prev) => ({
         ...prev,
@@ -227,7 +299,7 @@ export function CatalogBrowser({
         setActionError(message);
       }
     },
-    [quality, adminPassword]
+    [quality, adminPassword, resultsSource]
   );
 
   const toggleAlbumTracks = async (albumId: string) => {
@@ -337,7 +409,7 @@ export function CatalogBrowser({
             </p>
 
             <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--text-muted)]">
-              <span className="truncate max-w-[220px]">{track.album}</span>
+              <span className="max-w-[220px] truncate">{track.album}</span>
               {track.year && (
                 <>
                   <span aria-hidden="true">/</span>
@@ -387,24 +459,29 @@ export function CatalogBrowser({
             </span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => void handleDownloadTrack(track)}
-            disabled={dlState?.status === "downloading"}
-            aria-label={`Download ${track.title}`}
-            className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-60 sm:flex-initial"
-          >
-            {dlState?.status === "done" ? (
-              <IconCheck className="h-4 w-4 text-emerald-400" />
-            ) : (
-              <IconDownload className="h-4 w-4" />
-            )}
-            <span>{dlState ? dlState.label : "Download"}</span>
-          </button>
+          {resultsSource === "tidal" && (
+            <button
+              type="button"
+              onClick={() => void handleDownloadTrack(track)}
+              disabled={dlState?.status === "downloading"}
+              aria-label={`Download ${track.title}`}
+              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-60 sm:flex-initial"
+            >
+              {dlState?.status === "done" ? (
+                <IconCheck className="h-4 w-4 text-emerald-400" />
+              ) : (
+                <IconDownload className="h-4 w-4" />
+              )}
+              <span>{dlState ? dlState.label : "Download"}</span>
+            </button>
+          )}
         </div>
       </li>
     );
   };
+
+  const activeSourceMeta =
+    SOURCE_OPTIONS.find((item) => item.id === source) ?? SOURCE_OPTIONS[0];
 
   return (
     <section
@@ -416,46 +493,80 @@ export function CatalogBrowser({
           id="catalog-panel-heading"
           className="text-base font-semibold tracking-tight text-[var(--text-primary)]"
         >
-          Catalog Search, Direct Stream and Download
+          Multi-Lane Search, Direct Stream &amp; Download
         </h2>
         <p className="mt-1 text-sm text-[var(--text-secondary)]">
-          Streams and downloads resolve directly from Tidal CDN URLs in your
-          browser without proxying audio bytes through the server.
+          Test search and direct CDN playback across Tidal, NetEase Non-VIP, and
+          Internet Archive without proxying audio bytes through the server.
         </p>
       </div>
 
       <form onSubmit={handleSearch} className="mt-5 space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          {/* Source Lane Selector */}
           <div
             role="group"
-            aria-label="Search type"
-            className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-1"
+            aria-label="Catalog source"
+            className="inline-flex flex-wrap rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-1"
           >
-            <button
-              type="button"
-              onClick={() => setSearchType("tracks")}
-              aria-pressed={searchType === "tracks"}
-              className={`min-h-[36px] rounded-md px-3.5 text-sm font-medium transition-colors ${
-                searchType === "tracks"
-                  ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
-                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              }`}
-            >
-              Tracks
-            </button>
-            <button
-              type="button"
-              onClick={() => setSearchType("albums")}
-              aria-pressed={searchType === "albums"}
-              className={`min-h-[36px] rounded-md px-3.5 text-sm font-medium transition-colors ${
-                searchType === "albums"
-                  ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
-                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              }`}
-            >
-              Albums
-            </button>
+            {SOURCE_OPTIONS.map((option) => {
+              const selected = source === option.id;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  onClick={() => handleSourceChange(option.id)}
+                  aria-pressed={selected}
+                  className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors sm:text-sm ${
+                    selected
+                      ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
+                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  {renderSourceIcon(option.id)}
+                  <span>{option.label}</span>
+                </button>
+              );
+            })}
           </div>
+
+          {/* Search Type Selector (Tidal supports Tracks & Albums; NetEase/Archive are Tracks only) */}
+          {source === "tidal" ? (
+            <div
+              role="group"
+              aria-label="Search type"
+              className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-1"
+            >
+              <button
+                type="button"
+                onClick={() => setSearchType("tracks")}
+                aria-pressed={searchType === "tracks"}
+                className={`min-h-[36px] rounded-md px-3.5 text-sm font-medium transition-colors ${
+                  searchType === "tracks"
+                    ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                Tracks
+              </button>
+              <button
+                type="button"
+                onClick={() => setSearchType("albums")}
+                aria-pressed={searchType === "albums"}
+                className={`min-h-[36px] rounded-md px-3.5 text-sm font-medium transition-colors ${
+                  searchType === "albums"
+                    ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                Albums
+              </button>
+            </div>
+          ) : (
+            <span className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-1.5 font-mono text-xs text-[var(--text-muted)]">
+              Tracks · {activeSourceMeta.shortNote}
+            </span>
+          )}
         </div>
 
         <div className="flex flex-col gap-2.5 sm:flex-row">
@@ -470,31 +581,43 @@ export function CatalogBrowser({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={
-                searchType === "tracks"
-                  ? "Search tracks, artists, or ISRC..."
-                  : "Search albums or artists..."
+                source === "netease"
+                  ? "Search NetEase Non-VIP tracks or artists..."
+                  : source === "archive"
+                    ? "Search Internet Archive audio by title or creator..."
+                    : searchType === "tracks"
+                      ? "Search Tidal tracks, artists, or ISRC..."
+                      : "Search Tidal albums or artists..."
               }
               className="min-h-[44px] w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] pr-3.5 pl-10 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
             />
           </div>
 
-          <div className="sm:w-52">
-            <label htmlFor="quality-select" className="sr-only">
-              Audio quality tier
-            </label>
-            <select
-              id="quality-select"
-              value={quality}
-              onChange={(e) => setQuality(e.target.value as UiQualityTier)}
-              className="min-h-[44px] w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 text-sm font-medium text-[var(--text-primary)]"
-            >
-              <option value="HIGH">HIGH (320 kbps AAC)</option>
-              <option value="LOSSLESS">LOSSLESS (16-bit FLAC)</option>
-              <option value="HI_RES_LOSSLESS">
-                HI_RES_LOSSLESS (24-bit FLAC)
-              </option>
-            </select>
-          </div>
+          {source === "tidal" ? (
+            <div className="sm:w-52">
+              <label htmlFor="quality-select" className="sr-only">
+                Audio quality tier
+              </label>
+              <select
+                id="quality-select"
+                value={quality}
+                onChange={(e) => setQuality(e.target.value as UiQualityTier)}
+                className="min-h-[44px] w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 text-sm font-medium text-[var(--text-primary)]"
+              >
+                <option value="HIGH">HIGH (320 kbps AAC)</option>
+                <option value="LOSSLESS">LOSSLESS (16-bit FLAC)</option>
+                <option value="HI_RES_LOSSLESS">
+                  HI_RES_LOSSLESS (24-bit FLAC)
+                </option>
+              </select>
+            </div>
+          ) : (
+            <div className="flex min-h-[44px] items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3.5 font-mono text-xs text-[var(--text-secondary)] sm:w-52">
+              {source === "netease"
+                ? "Auto: Lossless -> MP3"
+                : "Auto: 24b FLAC -> MP3/Ogg"}
+            </div>
+          )}
 
           <button
             type="submit"
@@ -518,10 +641,7 @@ export function CatalogBrowser({
       )}
 
       {loading && (
-        <div
-          aria-live="polite"
-          className="mt-6 space-y-3"
-        >
+        <div aria-live="polite" className="mt-6 space-y-3">
           {[1, 2, 3].map((item) => (
             <div
               key={item}
@@ -541,11 +661,14 @@ export function CatalogBrowser({
       {!loading && !hasSearched && (
         <div className="mt-6 rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-subtle)] px-4 py-10 text-center">
           <p className="text-sm font-medium text-[var(--text-primary)]">
-            Search the Tidal catalog
+            Search the {activeSourceMeta.label} catalog
           </p>
           <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            Inspect normalized metadata, play audio directly from CDN, or save
-            tagged FLAC and M4A files in your browser.
+            {source === "tidal"
+              ? "Inspect normalized metadata, play audio directly from Tidal CDN, or save tagged FLAC and M4A files in your browser."
+              : source === "netease"
+                ? "Verify strict Non-VIP filtering and test direct NetEase CDN playback."
+                : "Search public Archive.org audio recordings and test direct Archive CDN playback."}
           </p>
         </div>
       )}
@@ -556,7 +679,8 @@ export function CatalogBrowser({
         tracks.length === 0 &&
         albums.length === 0 && (
           <div className="mt-6 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-4 py-8 text-center text-sm text-[var(--text-secondary)]">
-            No matching {searchType} found for &ldquo;{query}&rdquo;.
+            No matching {source === "tidal" ? searchType : "tracks"} found on{" "}
+            {activeSourceMeta.label} for &ldquo;{query}&rdquo;.
           </div>
         )}
 
@@ -571,7 +695,9 @@ export function CatalogBrowser({
           {albums.map((album) => {
             const coverUrl = album.coverArt?.md || album.coverArt?.sm;
             const expanded = expandedAlbums[album.id];
-            const isOpen = Boolean(expanded?.tracks || expanded?.loading || expanded?.error);
+            const isOpen = Boolean(
+              expanded?.tracks || expanded?.loading || expanded?.error
+            );
 
             return (
               <li

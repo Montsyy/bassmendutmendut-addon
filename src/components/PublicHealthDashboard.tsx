@@ -6,18 +6,66 @@ import { formatLatency } from "./health-utils";
 import {
   IconActivity,
   IconAlertCircle,
+  IconArchive,
+  IconMusic,
+  IconRadio,
   IconRoute,
   IconServer,
   IconZap,
 } from "./icons";
 import { TidalPipelineDiagram } from "./TidalPipelineDiagram";
-import type { PublicStatusResponse } from "./types";
+import type {
+  DedicatedRouteHealthStatus,
+  PublicStatusResponse,
+} from "./types";
 
 interface PublicHealthDashboardProps {
   data: PublicStatusResponse | null;
   loading: boolean;
   error: string | null;
   onRefresh: () => void;
+}
+
+function getRouteBadgeMeta(
+  status: DedicatedRouteHealthStatus | undefined,
+  loading: boolean
+): {
+  label: string;
+  badgeClass: string;
+  dotClass: string;
+} {
+  if (loading && !status) {
+    return {
+      label: "Checking",
+      badgeClass:
+        "bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-hairline)]",
+      dotClass: "bg-zinc-400",
+    };
+  }
+  switch (status) {
+    case "healthy":
+      return {
+        label: "Healthy",
+        badgeClass:
+          "bg-[var(--status-ok-bg)] text-[var(--status-ok-text)] border-[var(--status-ok-border)]",
+        dotClass: "bg-emerald-400",
+      };
+    case "degraded":
+      return {
+        label: "Degraded",
+        badgeClass:
+          "bg-[var(--status-warn-bg)] text-[var(--status-warn-text)] border-[var(--status-warn-border)]",
+        dotClass: "bg-amber-400",
+      };
+    case "offline":
+    default:
+      return {
+        label: "Offline",
+        badgeClass:
+          "bg-[var(--status-err-bg)] text-[var(--status-err-text)] border-[var(--status-err-border)]",
+        dotClass: "bg-rose-400",
+      };
+  }
 }
 
 export function PublicHealthDashboard({
@@ -51,6 +99,63 @@ export function PublicHealthDashboard({
     data && totalAccounts > 0 && data.summary.avgLatencyMs > 0
       ? formatLatency(data.summary.avgLatencyMs)
       : "--";
+
+  const tidalRouteStatus: DedicatedRouteHealthStatus | undefined = !data
+    ? undefined
+    : data.system.status === "operational"
+      ? "healthy"
+      : data.system.status === "degraded"
+        ? "degraded"
+        : "offline";
+
+  const neteaseRoute = data?.dedicatedRoutes?.netease;
+  const archiveRoute = data?.dedicatedRoutes?.archive;
+
+  const dedicatedLaneCards = [
+    {
+      id: "tidal",
+      lane: "Lane 1 · Primary",
+      name: "Tidal Account Pool",
+      icon: <IconRadio className="h-4 w-4 text-emerald-400" />,
+      status: tidalRouteStatus,
+      latencyMs:
+        data && totalAccounts > 0 ? data.summary.avgLatencyMs : undefined,
+      modeLabel: `${healthyCount}/${totalAccounts} slots`,
+      detail: healthySubtext,
+    },
+    {
+      id: "netease",
+      lane: "Lane 2 · Dedicated",
+      name: "NetEase Non-VIP",
+      icon: <IconMusic className="h-4 w-4 text-sky-400" />,
+      status: neteaseRoute?.status,
+      latencyMs: neteaseRoute?.latencyMs,
+      modeLabel: neteaseRoute
+        ? neteaseRoute.mode === "custom-api"
+          ? "Custom API"
+          : "Direct Client"
+        : "Probing",
+      detail:
+        neteaseRoute?.detail ||
+        (loading
+          ? "Probing NetEase Non-VIP lane..."
+          : "Dedicated NetEase probe unavailable"),
+    },
+    {
+      id: "archive",
+      lane: "Lane 3 · Dedicated",
+      name: "Internet Archive",
+      icon: <IconArchive className="h-4 w-4 text-zinc-300" />,
+      status: archiveRoute?.status,
+      latencyMs: archiveRoute?.latencyMs,
+      modeLabel: "Archive.org Direct",
+      detail:
+        archiveRoute?.detail ||
+        (loading
+          ? "Probing Internet Archive lane..."
+          : "Dedicated Archive probe unavailable"),
+    },
+  ];
 
   return (
     <div className="space-y-6">
@@ -93,7 +198,8 @@ export function PublicHealthDashboard({
               {avgLatencyValue}
             </div>
             <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              Edge region {data?.system.region ?? "sin1"} ({data?.pipeline.timeoutMs ?? 4000}ms cap)
+              Edge region {data?.system.region ?? "sin1"} (
+              {data?.pipeline.timeoutMs ?? 4000}ms cap)
             </p>
           </div>
 
@@ -105,10 +211,10 @@ export function PublicHealthDashboard({
               <IconRoute className="h-4 w-4 text-[var(--text-secondary)]" />
             </div>
             <div className="mt-2 text-base font-semibold tracking-tight text-[var(--text-primary)] sm:text-lg">
-              Round-Robin + Failover
+              3 Isolated Lanes
             </div>
             <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              Automatic 4s abort &amp; 429 bypass
+              Tidal Round-Robin + Dedicated NetEase &amp; Archive
             </p>
           </div>
 
@@ -129,7 +235,61 @@ export function PublicHealthDashboard({
         </div>
       </section>
 
-      {/* Interactive Multi-Account Tidal Pipeline Visualizer */}
+      {/* Dedicated Route Health Summary (Tidal, NetEase, Internet Archive) */}
+      <section aria-label="Dedicated lane health summary">
+        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
+          {dedicatedLaneCards.map((card) => {
+            const badge = getRouteBadgeMeta(card.status, loading);
+            return (
+              <div
+                key={card.id}
+                className="noir-panel rounded-xl border border-[var(--border-hairline)] p-4"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)]">
+                      {card.icon}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                        {card.lane}
+                      </div>
+                      <h3 className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                        {card.name}
+                      </h3>
+                    </div>
+                  </div>
+
+                  <span
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium ${badge.badgeClass}`}
+                  >
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${badge.dotClass}`}
+                      aria-hidden="true"
+                    />
+                    <span>{badge.label}</span>
+                  </span>
+                </div>
+
+                <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2 font-mono text-xs">
+                  <span className="text-[var(--text-secondary)]">
+                    {card.modeLabel}
+                  </span>
+                  <span className="tabular-nums font-medium text-[var(--text-primary)]">
+                    {formatLatency(card.latencyMs)}
+                  </span>
+                </div>
+
+                <p className="mt-2 truncate font-mono text-[11px] text-[var(--text-muted)]">
+                  {card.detail}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Interactive Multi-Lane Direct Pipeline Visualizer */}
       <TidalPipelineDiagram
         data={data}
         loading={loading}

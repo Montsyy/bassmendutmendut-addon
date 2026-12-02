@@ -1,5 +1,7 @@
 export type UiQualityTier = "HIGH" | "LOSSLESS" | "HI_RES_LOSSLESS";
 
+export type CatalogSource = "tidal" | "netease" | "archive";
+
 export interface CoverArt {
   sm: string;
   md: string;
@@ -106,7 +108,26 @@ export interface AdminManifestResponse {
   manifestUrl: string;
   searchUrl: string;
   streamBaseUrl: string;
+  neteaseBaseUrl?: string;
+  neteaseManifestUrl?: string;
+  neteaseStreamBaseUrl?: string;
+  archiveBaseUrl?: string;
+  archiveManifestUrl?: string;
+  archiveStreamBaseUrl?: string;
   keySource: "env" | "derived";
+}
+
+export interface VercelSyncPayload {
+  accounts?: Array<{
+    id: string;
+    clientId: string;
+    clientSecret: string;
+    refreshToken: string;
+    countryCode: string;
+  }>;
+  removeIds?: string[];
+  merge?: boolean;
+  neteaseApiUrl?: string;
 }
 
 export interface DownloadMetadataResponse {
@@ -141,8 +162,28 @@ export interface PublicAccountHealth {
   detail: string;
 }
 
+export type DedicatedRouteHealthStatus = "healthy" | "degraded" | "offline";
+
+export interface DedicatedNeteaseHealth {
+  status: DedicatedRouteHealthStatus;
+  latencyMs: number;
+  mode: "direct" | "custom-api";
+  detail: string;
+}
+
+export interface DedicatedArchiveHealth {
+  status: DedicatedRouteHealthStatus;
+  latencyMs: number;
+  detail: string;
+}
+
+export interface DedicatedRoutesHealth {
+  netease: DedicatedNeteaseHealth;
+  archive: DedicatedArchiveHealth;
+}
+
 export interface PublicStatusResponse {
-  version: "5.2.0" | string;
+  version: "5.5.0" | string;
   system: {
     status: PublicSystemStatus;
     region: string;
@@ -168,4 +209,5 @@ export interface PublicStatusResponse {
     bypassedSlotsCount: number;
   };
   accounts: PublicAccountHealth[];
+  dedicatedRoutes?: DedicatedRoutesHealth;
 }
