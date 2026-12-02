@@ -2,9 +2,9 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "bassnyamendutmendut v5.2.0 - Private Tidal BitChord Addon",
+  title: "bassnyamendutmendut v5.5.0 - Multi-Lane Private BitChord Addon",
   description:
-    "Private admin-only Tidal Hi-Res and Lossless BitChord addon with read-only public health telemetry, multi-account round-robin failover, and zero-proxy direct CDN streaming.",
+    "Private admin-only multi-lane BitChord addon (Tidal, NetEase Non-VIP, Internet Archive) with read-only public health telemetry, multi-account round-robin failover, and zero-proxy direct CDN streaming.",
 };
 
 export const viewport: Viewport = {

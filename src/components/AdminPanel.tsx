@@ -25,6 +25,7 @@ import type {
   AddonStream,
   AdminManifestResponse,
   NormalizedTrack,
+  VercelSyncPayload,
 } from "./types";
 
 const SESSION_STORAGE_KEY = "mendut_admin_password";
@@ -106,6 +107,7 @@ interface VercelSyncResponse {
   message?: string;
   deploymentUrl?: string;
   redeployTriggered?: boolean;
+  neteaseApiUrlSynced?: boolean;
   instructions?: string;
   tidalAccountsJson?: string;
   error?: string;
@@ -305,6 +307,7 @@ export function AdminPanel() {
   const [manualError, setManualError] = useState<string | null>(null);
 
   // Vercel Sync state
+  const [neteaseApiUrlInput, setNeteaseApiUrlInput] = useState<string>("");
   const [syncLoading, setSyncLoading] = useState<boolean>(false);
   const [syncResult, setSyncResult] = useState<{
     ok: boolean;
@@ -543,6 +546,7 @@ export function AdminPanel() {
     setHealthResults([]);
     setSessionAccounts([]);
     setRemovedServerIds([]);
+    setNeteaseApiUrlInput("");
     setSyncResult(null);
     setAuthError(null);
     setManifestInfo(null);
@@ -554,24 +558,34 @@ export function AdminPanel() {
   const syncPoolToVercel = useCallback(
     async (
       accountsToMerge: SessionAccount[],
-      removeIds: string[]
+      removeIds: string[],
+      neteaseApiUrl?: string
     ): Promise<boolean> => {
       setSyncLoading(true);
       setSyncResult(null);
       setFallbackCopied(false);
 
       try {
-        const payload = {
-          accounts: accountsToMerge.map((acc) => ({
-            id: acc.id,
-            clientId: acc.clientId,
-            clientSecret: acc.clientSecret,
-            refreshToken: acc.refreshToken,
-            countryCode: acc.countryCode,
-          })),
-          removeIds,
-          merge: true,
-        };
+        const trimmedNeteaseUrl = neteaseApiUrl?.trim();
+        const payload: VercelSyncPayload =
+          accountsToMerge.length === 0 &&
+          removeIds.length === 0 &&
+          trimmedNeteaseUrl
+            ? { neteaseApiUrl: trimmedNeteaseUrl }
+            : {
+                accounts: accountsToMerge.map((acc) => ({
+                  id: acc.id,
+                  clientId: acc.clientId,
+                  clientSecret: acc.clientSecret,
+                  refreshToken: acc.refreshToken,
+                  countryCode: acc.countryCode,
+                })),
+                removeIds,
+                merge: true,
+                ...(trimmedNeteaseUrl
+                  ? { neteaseApiUrl: trimmedNeteaseUrl }
+                  : {}),
+              };
 
         const res = await fetch("/api/admin/vercel-sync", {
           method: "POST",
@@ -600,11 +614,14 @@ export function AdminPanel() {
         }
 
         setRemovedServerIds([]);
+        const baseSuccessMessage =
+          data.message ||
+          "Environment Vercel berhasil disinkronkan dan redeploy telah dipicu. Perubahan aktif setelah build selesai (~1-2 menit).";
         setSyncResult({
           ok: true,
-          message:
-            data.message ||
-            "TIDAL_ACCOUNTS berhasil disinkronkan dan redeploy Vercel telah dipicu. Perubahan aktif setelah build selesai (~1-2 menit).",
+          message: data.neteaseApiUrlSynced
+            ? `${baseSuccessMessage} (NETEASE_API_URL disinkronkan)`
+            : baseSuccessMessage,
           deploymentUrl: data.deploymentUrl,
           fallbackJson: data.tidalAccountsJson,
         });
@@ -1045,7 +1062,11 @@ export function AdminPanel() {
   };
 
   const handleVercelSync = async () => {
-    const ok = await syncPoolToVercel(sessionAccounts, removedServerIds);
+    const ok = await syncPoolToVercel(
+      sessionAccounts,
+      removedServerIds,
+      neteaseApiUrlInput
+    );
     if (ok) {
       void runHealthCheck(adminPassword);
     }
@@ -1394,27 +1415,68 @@ export function AdminPanel() {
         )}
 
         {/* Save & Redeploy to Vercel */}
-        <div className="mt-5 flex flex-col gap-3 border-t border-[var(--border-hairline)] pt-5 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs text-[var(--text-secondary)]">
-            Sinkronkan daftar akun sesi ke environment variable{" "}
-            <code className="font-mono text-[var(--text-primary)]">
-              TIDAL_ACCOUNTS
-            </code>{" "}
-            di Vercel dan picu redeploy secara manual.
-          </p>
-          <button
-            type="button"
-            onClick={handleVercelSync}
-            disabled={syncLoading}
-            className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface)] disabled:opacity-60"
-          >
-            <IconRefresh
-              className={`h-3.5 w-3.5 ${syncLoading ? "animate-spin" : ""}`}
+        <div className="mt-5 space-y-4 border-t border-[var(--border-hairline)] pt-5">
+          <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5">
+            <label
+              htmlFor="vercel-sync-netease-api-url"
+              className="block text-xs font-medium text-[var(--text-primary)]"
+            >
+              NETEASE_API_URL{" "}
+              <span className="font-normal text-[var(--text-muted)]">
+                (Opsional — Custom NeteaseCloudMusicApi)
+              </span>
+            </label>
+            <input
+              id="vercel-sync-netease-api-url"
+              type="url"
+              value={neteaseApiUrlInput}
+              onChange={(e) => setNeteaseApiUrlInput(e.target.value)}
+              placeholder="https://netease-api.example.com"
+              className="mt-1.5 min-h-[40px] w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 font-mono text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-solid)] focus:outline-none"
             />
-            <span>
-              {syncLoading ? "Menyimpan..." : "Simpan & Redeploy ke Vercel"}
-            </span>
-          </button>
+            <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">
+              Kosongkan untuk menggunakan direct client bawaan ke{" "}
+              <code className="font-mono text-[var(--text-secondary)]">
+                music.163.com
+              </code>
+              . Jika diisi URL{" "}
+              <code className="font-mono text-[var(--text-secondary)]">
+                http(s)://
+              </code>
+              , Vercel Sync akan menyimpan{" "}
+              <code className="font-mono text-[var(--text-secondary)]">
+                NETEASE_API_URL
+              </code>{" "}
+              secara privat (tidak pernah terekspos ke publik).
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs text-[var(--text-secondary)]">
+              Sinkronkan daftar akun sesi ke{" "}
+              <code className="font-mono text-[var(--text-primary)]">
+                TIDAL_ACCOUNTS
+              </code>{" "}
+              (dan{" "}
+              <code className="font-mono text-[var(--text-primary)]">
+                NETEASE_API_URL
+              </code>{" "}
+              bila diisi) di Vercel lalu picu redeploy.
+            </p>
+            <button
+              type="button"
+              onClick={handleVercelSync}
+              disabled={syncLoading}
+              className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface)] disabled:opacity-60"
+            >
+              <IconRefresh
+                className={`h-3.5 w-3.5 ${syncLoading ? "animate-spin" : ""}`}
+              />
+              <span>
+                {syncLoading ? "Menyimpan..." : "Simpan & Redeploy ke Vercel"}
+              </span>
+            </button>
+          </div>
         </div>
 
         {syncResult && (
@@ -1916,6 +1978,18 @@ export function AdminPanel() {
         <CatalogBrowser
           adminPassword={adminPassword}
           streamBaseUrl={manifestInfo?.streamBaseUrl ?? null}
+          neteaseStreamBaseUrl={
+            manifestInfo?.neteaseStreamBaseUrl ??
+            (manifestInfo?.baseUrl
+              ? `${manifestInfo.baseUrl}/netease/stream`
+              : null)
+          }
+          archiveStreamBaseUrl={
+            manifestInfo?.archiveStreamBaseUrl ??
+            (manifestInfo?.baseUrl
+              ? `${manifestInfo.baseUrl}/archive/stream`
+              : null)
+          }
           activeTrackId={playback?.track.id ?? null}
           onPlayStream={setPlayback}
         />
