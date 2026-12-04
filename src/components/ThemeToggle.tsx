@@ -59,11 +59,12 @@ export function ThemeToggle() {
             : "Switch to dark mode"
           : "Toggle theme"
       }
-      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
+      className="btn-admin-glow inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
     >
       {mounted && theme === "dark" ? (
         <svg
-          className="h-4 w-4"
+          key="sun"
+          className="theme-icon-pop h-4 w-4"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -84,7 +85,8 @@ export function ThemeToggle() {
         </svg>
       ) : (
         <svg
-          className="h-4 w-4"
+          key="moon"
+          className="theme-icon-pop h-4 w-4"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"

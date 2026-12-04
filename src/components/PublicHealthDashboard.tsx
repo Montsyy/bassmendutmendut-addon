@@ -47,23 +47,23 @@ function getRouteBadgeMeta(
       return {
         label: "Healthy",
         badgeClass:
-          "bg-[var(--status-ok-bg)] text-[var(--status-ok-text)] border-[var(--status-ok-border)]",
-        dotClass: "bg-emerald-400",
+          "status-pill-gradient-ok bg-[var(--status-ok-bg)] text-[var(--status-ok-text)] border-[var(--status-ok-border)]",
+        dotClass: "status-dot status-dot-ok bg-emerald-400",
       };
     case "degraded":
       return {
         label: "Degraded",
         badgeClass:
-          "bg-[var(--status-warn-bg)] text-[var(--status-warn-text)] border-[var(--status-warn-border)]",
-        dotClass: "bg-amber-400",
+          "status-pill-gradient-warn bg-[var(--status-warn-bg)] text-[var(--status-warn-text)] border-[var(--status-warn-border)]",
+        dotClass: "status-dot status-dot-warn bg-amber-400",
       };
     case "offline":
     default:
       return {
         label: "Offline",
         badgeClass:
-          "bg-[var(--status-err-bg)] text-[var(--status-err-text)] border-[var(--status-err-border)]",
-        dotClass: "bg-rose-400",
+          "status-pill-gradient-err bg-[var(--status-err-bg)] text-[var(--status-err-text)] border-[var(--status-err-border)]",
+        dotClass: "status-dot status-dot-err bg-rose-400",
       };
   }
 }
@@ -116,7 +116,9 @@ export function PublicHealthDashboard({
       id: "tidal",
       lane: "Lane 1 · Primary",
       name: "Tidal Account Pool",
-      icon: <IconRadio className="h-4 w-4 text-emerald-400" />,
+      accentBar: "lane-accent-tidal",
+      barGrad: "var(--grad-tidal)",
+      icon: <IconRadio className="h-4 w-4 text-cyan-500" />,
       status: tidalRouteStatus,
       latencyMs:
         data && totalAccounts > 0 ? data.summary.avgLatencyMs : undefined,
@@ -127,7 +129,9 @@ export function PublicHealthDashboard({
       id: "netease",
       lane: "Lane 2 · Dedicated",
       name: "NetEase Non-VIP",
-      icon: <IconMusic className="h-4 w-4 text-sky-400" />,
+      accentBar: "lane-accent-netease",
+      barGrad: "var(--grad-netease)",
+      icon: <IconMusic className="h-4 w-4 text-orange-500" />,
       status: neteaseRoute?.status,
       latencyMs: neteaseRoute?.latencyMs,
       modeLabel: neteaseRoute
@@ -145,7 +149,9 @@ export function PublicHealthDashboard({
       id: "archive",
       lane: "Lane 3 · Dedicated",
       name: "Internet Archive",
-      icon: <IconArchive className="h-4 w-4 text-zinc-300" />,
+      accentBar: "lane-accent-archive",
+      barGrad: "var(--grad-archive)",
+      icon: <IconArchive className="h-4 w-4 text-emerald-500" />,
       status: archiveRoute?.status,
       latencyMs: archiveRoute?.latencyMs,
       modeLabel: "Archive.org Direct",
@@ -172,14 +178,14 @@ export function PublicHealthDashboard({
       {/* Overview Stats Cards */}
       <section aria-label="System overview metrics">
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="card p-4">
+          <div className="bento-card bento-accent-tidal p-4 pt-5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
                 Healthy Accounts
               </span>
-              <IconServer className="h-4 w-4 text-emerald-400" />
+              <IconServer className="h-4 w-4 text-cyan-500" />
             </div>
-            <div className="mt-2 font-mono text-xl font-semibold tabular-nums tracking-tight text-[var(--text-primary)]">
+            <div className="text-gradient-tidal mt-2 font-mono text-xl font-semibold tabular-nums tracking-tight">
               {data ? `${healthyCount} / ${totalAccounts} Aktif` : "--"}
             </div>
             <p className="mt-1 text-xs text-[var(--text-secondary)]">
@@ -187,14 +193,14 @@ export function PublicHealthDashboard({
             </p>
           </div>
 
-          <div className="card p-4">
+          <div className="bento-card bento-accent-sky p-4 pt-5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
                 Avg API Latency
               </span>
-              <IconActivity className="h-4 w-4 text-sky-400" />
+              <IconActivity className="h-4 w-4 text-sky-500" />
             </div>
-            <div className="mt-2 font-mono text-xl font-semibold tabular-nums tracking-tight text-[var(--text-primary)]">
+            <div className="text-gradient-brand mt-2 font-mono text-xl font-semibold tabular-nums tracking-tight">
               {avgLatencyValue}
             </div>
             <p className="mt-1 text-xs text-[var(--text-secondary)]">
@@ -203,12 +209,12 @@ export function PublicHealthDashboard({
             </p>
           </div>
 
-          <div className="card p-4">
+          <div className="bento-card bento-accent-warm p-4 pt-5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
                 Routing Strategy
               </span>
-              <IconRoute className="h-4 w-4 text-[var(--text-secondary)]" />
+              <IconRoute className="h-4 w-4 text-orange-500" />
             </div>
             <div className="mt-2 text-base font-semibold tracking-tight text-[var(--text-primary)] sm:text-lg">
               1 Unified Manifest
@@ -218,14 +224,14 @@ export function PublicHealthDashboard({
             </p>
           </div>
 
-          <div className="card p-4">
+          <div className="bento-card bento-accent-emerald p-4 pt-5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
                 Stream Mode
               </span>
-              <IconZap className="h-4 w-4 text-emerald-400" />
+              <IconZap className="h-4 w-4 text-emerald-500" />
             </div>
-            <div className="mt-2 text-base font-semibold tracking-tight text-[var(--text-primary)] sm:text-lg">
+            <div className="text-gradient-archive mt-2 text-base font-semibold tracking-tight sm:text-lg">
               Direct CDN / Zero-Proxy
             </div>
             <p className="mt-1 text-xs text-[var(--text-secondary)]">
@@ -240,11 +246,19 @@ export function PublicHealthDashboard({
         <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
           {dedicatedLaneCards.map((card) => {
             const badge = getRouteBadgeMeta(card.status, loading);
+            const latencyPct =
+              card.latencyMs && card.latencyMs > 0
+                ? Math.min(100, Math.round((card.latencyMs / 1000) * 100))
+                : 0;
             return (
               <div
                 key={card.id}
-                className="card p-4"
+                className="card relative overflow-hidden p-4 pt-5"
               >
+                <div
+                  aria-hidden="true"
+                  className={`lane-accent-bar ${card.accentBar} absolute inset-x-0 top-0`}
+                />
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2.5">
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)]">
@@ -278,6 +292,20 @@ export function PublicHealthDashboard({
                   <span className="tabular-nums font-medium text-[var(--text-primary)]">
                     {formatLatency(card.latencyMs)}
                   </span>
+                </div>
+
+                <div
+                  className="latency-bar mt-2"
+                  role="img"
+                  aria-label={`Latensi ${card.name}: ${formatLatency(card.latencyMs)}`}
+                >
+                  <div
+                    className="latency-bar-fill"
+                    style={{
+                      width: `${latencyPct}%`,
+                      background: card.barGrad,
+                    }}
+                  />
                 </div>
 
                 <p className="mt-2 truncate font-mono text-[11px] text-[var(--text-muted)]">

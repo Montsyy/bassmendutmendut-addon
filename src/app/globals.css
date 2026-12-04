@@ -11,87 +11,134 @@
   --radius-pill: 9999px;
 
   /* Light Mode (Default) */
-  --bg-canvas: #fafafa;
+  --bg-canvas: #f8fafc;
   --bg-page: var(--bg-canvas);
   --bg-surface: #ffffff;
-  --bg-surface-subtle: #f4f4f5;
+  --bg-surface-subtle: #f1f5f9;
   --bg-subtle: var(--bg-surface-subtle);
-  --bg-surface-hover: #f9fafb;
+  --bg-surface-hover: #eef2f7;
 
-  --border-hairline: #e4e4e7;
-  --border-strong: #d4d4d8;
+  --border-hairline: #e2e8f0;
+  --border-strong: #cbd5e1;
 
-  --text-primary: #09090b;
-  --text-secondary: #52525b;
-  --text-muted: #71717a;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
 
-  --accent-primary: #09090b;
+  --accent-primary: #0f172a;
   --accent-primary-fg: #ffffff;
-  --accent-solid: #f4f4f5;
-  --accent-hover: #e4e4e7;
+  --accent-solid: #0f172a;
+  --accent-hover: #1e293b;
+
+  /* Brand gradients (dekoratif) */
+  --grad-brand: linear-gradient(135deg, #0ea5e9 0%, #6366f1 100%);
+  --grad-warm: linear-gradient(135deg, #ff6b00 0%, #e11d48 100%);
+  /* Varian gradasi untuk teks & tombol — stop lebih dalam agar kontras putih/teks memenuhi WCAG AA */
+  --grad-brand-text: linear-gradient(100deg, #0284c7 0%, #4338ca 100%);
+  --grad-warm-text: linear-gradient(100deg, #ea580c 0%, #be123c 100%);
+  --grad-btn: linear-gradient(135deg, #0369a1 0%, #4338ca 100%);
+  --grad-btn-warm: linear-gradient(135deg, #c2410c 0%, #be123c 100%);
+
+  /* Lane gradients — identitas tiap jalur (tetap sama di kedua mode) */
+  --grad-tidal: linear-gradient(90deg, #06b6d4 0%, #3b82f6 55%, #6366f1 100%);
+  --grad-netease: linear-gradient(90deg, #ff6b00 0%, #e11d48 100%);
+  --grad-archive: linear-gradient(90deg, #10b981 0%, #0d9488 100%);
+  --lane-tidal-from: #06b6d4;
+  --lane-tidal-mid: #3b82f6;
+  --lane-tidal-to: #6366f1;
+  --lane-netease-from: #ff6b00;
+  --lane-netease-to: #e11d48;
+  --lane-archive-from: #10b981;
+  --lane-archive-to: #0d9488;
+
+  /* Glassmorphism */
+  --glass-bg: rgba(255, 255, 255, 0.72);
+  --glass-border: rgba(226, 232, 240, 0.9);
+
+  /* Ambient mesh (light) */
+  --mesh-sky: rgba(14, 165, 233, 0.16);
+  --mesh-indigo: rgba(99, 102, 241, 0.14);
+  --mesh-orange: rgba(255, 107, 0, 0.12);
+  --mesh-emerald: rgba(16, 185, 129, 0.1);
 
   /* Semantic Status */
   --status-ok: #10b981;
-  --status-ok-text: #059669;
+  --status-ok-text: #047857;
   --status-ok-bg: rgba(16, 185, 129, 0.1);
-  --status-ok-border: rgba(16, 185, 129, 0.25);
+  --status-ok-border: rgba(16, 185, 129, 0.3);
 
   --status-warn: #f59e0b;
-  --status-warn-text: #d97706;
-  --status-warn-bg: rgba(245, 158, 11, 0.1);
-  --status-warn-border: rgba(245, 158, 11, 0.28);
+  --status-warn-text: #b45309;
+  --status-warn-bg: rgba(245, 158, 11, 0.12);
+  --status-warn-border: rgba(245, 158, 11, 0.32);
 
   --status-err: #ef4444;
-  --status-err-text: #dc2626;
-  --status-err-bg: rgba(239, 68, 68, 0.1);
-  --status-err-border: rgba(239, 68, 68, 0.28);
+  --status-err-text: #b91c1c;
+  --status-err-bg: rgba(239, 68, 68, 0.08);
+  --status-err-border: rgba(239, 68, 68, 0.3);
 
-  --lane-tidal: #0070f3;
+  --lane-tidal: #0284c7;
   --lane-netease: #e11d48;
-  --lane-archive: #6366f1;
+  --lane-archive: #059669;
 }
 
 html.dark,
 [data-theme="dark"] {
   color-scheme: dark;
   /* Night Mode */
-  --bg-canvas: #09090b;
+  --bg-canvas: #06080d;
   --bg-page: var(--bg-canvas);
-  --bg-surface: #111113;
-  --bg-surface-subtle: #18181b;
+  --bg-surface: #0c1018;
+  --bg-surface-subtle: #111827;
   --bg-subtle: var(--bg-surface-subtle);
-  --bg-surface-hover: #1f1f23;
+  --bg-surface-hover: #1a2233;
 
-  --border-hairline: #27272a;
-  --border-strong: #3f3f46;
+  --border-hairline: #1e293b;
+  --border-strong: #334155;
 
-  --text-primary: #fafafa;
-  --text-secondary: #a1a1aa;
-  --text-muted: #71717a;
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
 
-  --accent-primary: #fafafa;
-  --accent-primary-fg: #09090b;
-  --accent-solid: #27272a;
-  --accent-hover: #3f3f46;
+  --accent-primary: #f1f5f9;
+  --accent-primary-fg: #06080d;
+  --accent-solid: #e2e8f0;
+  --accent-hover: #cbd5e1;
+
+  --grad-brand: linear-gradient(135deg, #38bdf8 0%, #818cf8 100%);
+  --grad-warm: linear-gradient(135deg, #ff6b00 0%, #f43f5e 100%);
+  --grad-brand-text: linear-gradient(100deg, #38bdf8 0%, #a5b4fc 100%);
+  --grad-warm-text: linear-gradient(100deg, #fb923c 0%, #fb7185 100%);
+  --grad-btn: linear-gradient(135deg, #0284c7 0%, #4f46e5 100%);
+  --grad-btn-warm: linear-gradient(135deg, #ea580c 0%, #e11d48 100%);
+
+  --glass-bg: rgba(12, 16, 24, 0.72);
+  --glass-border: rgba(51, 65, 85, 0.7);
+
+  /* Ambient mesh (night) — lebih bercahaya */
+  --mesh-sky: rgba(56, 189, 248, 0.2);
+  --mesh-indigo: rgba(129, 140, 248, 0.18);
+  --mesh-orange: rgba(255, 107, 0, 0.16);
+  --mesh-emerald: rgba(16, 185, 129, 0.14);
 
   --status-ok: #34d399;
-  --status-ok-text: #34d399;
+  --status-ok-text: #6ee7b7;
   --status-ok-bg: rgba(52, 211, 153, 0.12);
-  --status-ok-border: rgba(52, 211, 153, 0.28);
+  --status-ok-border: rgba(52, 211, 153, 0.32);
 
   --status-warn: #fbbf24;
-  --status-warn-text: #fbbf24;
+  --status-warn-text: #fcd34d;
   --status-warn-bg: rgba(251, 191, 36, 0.12);
-  --status-warn-border: rgba(251, 191, 36, 0.28);
+  --status-warn-border: rgba(251, 191, 36, 0.32);
 
   --status-err: #f87171;
-  --status-err-text: #f87171;
+  --status-err-text: #fca5a5;
   --status-err-bg: rgba(248, 113, 113, 0.12);
-  --status-err-border: rgba(248, 113, 113, 0.28);
+  --status-err-border: rgba(248, 113, 113, 0.32);
 
   --lane-tidal: #38bdf8;
   --lane-netease: #fb7185;
-  --lane-archive: #818cf8;
+  --lane-archive: #34d399;
 }
 
 @layer base {
@@ -133,6 +180,450 @@ html.dark,
     border-color 150ms ease;
 }
 
+/* ------------------------------------------------------------------ */
+/* Gradient typography                                                 */
+/* ------------------------------------------------------------------ */
+.text-gradient-brand {
+  background: var(--grad-brand-text);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.text-gradient-warm {
+  background: var(--grad-warm-text);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.text-gradient-tidal {
+  background: var(--grad-tidal);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.text-gradient-netease {
+  background: var(--grad-netease);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.text-gradient-archive {
+  background: var(--grad-archive);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* ------------------------------------------------------------------ */
+/* Glassmorphism & gradient borders                                    */
+/* ------------------------------------------------------------------ */
+.glass {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--glass-border);
+}
+
+/* Border gradasi 1px via background-clip (padding-box + border-box). */
+.gradient-border {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--bg-surface), var(--bg-surface)) padding-box,
+    var(--grad-brand) border-box;
+}
+
+.gradient-border-warm {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--bg-surface), var(--bg-surface)) padding-box,
+    var(--grad-warm) border-box;
+}
+
+.gradient-border-tidal {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--bg-surface), var(--bg-surface)) padding-box,
+    var(--grad-tidal) border-box;
+}
+
+.gradient-border-netease {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--bg-surface), var(--bg-surface)) padding-box,
+    var(--grad-netease) border-box;
+}
+
+.gradient-border-archive {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--bg-surface), var(--bg-surface)) padding-box,
+    var(--grad-archive) border-box;
+}
+
+/* Garis bawah header bergradasi halus. */
+.header-gradient-line {
+  position: relative;
+}
+
+.header-gradient-line::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: -1px;
+  height: 1px;
+  background: var(--grad-brand);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------------ */
+/* Ambient mesh blobs (dekoratif, di belakang konten)                  */
+/* ------------------------------------------------------------------ */
+.mesh-blob {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(72px);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.mesh-blob-sky {
+  background: var(--mesh-sky);
+}
+
+.mesh-blob-indigo {
+  background: var(--mesh-indigo);
+}
+
+.mesh-blob-orange {
+  background: var(--mesh-orange);
+}
+
+.mesh-blob-emerald {
+  background: var(--mesh-emerald);
+}
+
+/* ------------------------------------------------------------------ */
+/* Tombol utama bergradasi (teks putih, kontras AA)                    */
+/* ------------------------------------------------------------------ */
+.btn-gradient {
+  background: var(--grad-btn);
+  color: #ffffff;
+  box-shadow:
+    0 1px 2px rgba(2, 132, 199, 0.25),
+    0 4px 14px -4px rgba(79, 70, 229, 0.45);
+  transition:
+    transform 150ms ease,
+    box-shadow 150ms ease,
+    filter 150ms ease;
+}
+
+.btn-gradient:hover:not(:disabled) {
+  filter: brightness(1.08);
+  box-shadow:
+    0 1px 2px rgba(2, 132, 199, 0.3),
+    0 6px 22px -4px rgba(79, 70, 229, 0.6);
+  transform: translateY(-1px);
+}
+
+.btn-gradient:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.btn-gradient-warm {
+  background: var(--grad-btn-warm);
+  color: #ffffff;
+  box-shadow:
+    0 1px 2px rgba(194, 65, 12, 0.25),
+    0 4px 14px -4px rgba(225, 29, 72, 0.45);
+  transition:
+    transform 150ms ease,
+    box-shadow 150ms ease,
+    filter 150ms ease;
+}
+
+.btn-gradient-warm:hover:not(:disabled) {
+  filter: brightness(1.08);
+  box-shadow:
+    0 1px 2px rgba(194, 65, 12, 0.3),
+    0 6px 22px -4px rgba(225, 29, 72, 0.6);
+  transform: translateY(-1px);
+}
+
+/* Tombol Admin dengan hover gradient glow. */
+.btn-admin-glow {
+  transition:
+    border-color 150ms ease,
+    box-shadow 200ms ease,
+    background-color 150ms ease;
+}
+
+.btn-admin-glow:hover {
+  border-color: transparent;
+  background:
+    linear-gradient(var(--bg-surface), var(--bg-surface)) padding-box,
+    var(--grad-brand) border-box;
+  box-shadow: 0 0 0 1px transparent, 0 4px 18px -6px rgba(99, 102, 241, 0.55);
+}
+
+/* ------------------------------------------------------------------ */
+/* Bento overview cards                                                */
+/* ------------------------------------------------------------------ */
+.bento-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  transition:
+    transform 160ms ease,
+    border-color 160ms ease,
+    box-shadow 200ms ease,
+    background-color 150ms ease;
+}
+
+/* Aksen highlight gradasi di sisi atas kartu. */
+.bento-card::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 3px;
+  background: var(--bento-accent, var(--grad-brand));
+  opacity: 0.9;
+}
+
+.bento-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-strong);
+  box-shadow:
+    0 10px 28px -12px rgba(99, 102, 241, 0.35),
+    0 2px 8px -4px rgba(15, 23, 42, 0.08);
+}
+
+html.dark .bento-card:hover {
+  box-shadow:
+    0 10px 28px -12px rgba(56, 189, 248, 0.35),
+    0 2px 8px -4px rgba(0, 0, 0, 0.5);
+}
+
+.bento-accent-tidal {
+  --bento-accent: var(--grad-tidal);
+}
+
+.bento-accent-sky {
+  --bento-accent: var(--grad-brand);
+}
+
+.bento-accent-warm {
+  --bento-accent: var(--grad-warm);
+}
+
+.bento-accent-emerald {
+  --bento-accent: var(--grad-archive);
+}
+
+/* ------------------------------------------------------------------ */
+/* Status pill + glowing dot                                           */
+/* ------------------------------------------------------------------ */
+.status-dot {
+  box-shadow: 0 0 0 0 transparent;
+}
+
+.status-dot-ok {
+  box-shadow: 0 0 6px 1px rgba(16, 185, 129, 0.55);
+}
+
+.status-dot-warn {
+  box-shadow: 0 0 6px 1px rgba(245, 158, 11, 0.55);
+}
+
+.status-dot-err {
+  box-shadow: 0 0 6px 1px rgba(239, 68, 68, 0.55);
+}
+
+html.dark .status-dot-ok {
+  box-shadow: 0 0 8px 2px rgba(52, 211, 153, 0.5);
+}
+
+html.dark .status-dot-warn {
+  box-shadow: 0 0 8px 2px rgba(251, 191, 36, 0.5);
+}
+
+html.dark .status-dot-err {
+  box-shadow: 0 0 8px 2px rgba(248, 113, 113, 0.5);
+}
+
+.status-pill-gradient-ok {
+  background: linear-gradient(
+    135deg,
+    rgba(16, 185, 129, 0.16),
+    rgba(13, 148, 136, 0.1)
+  );
+}
+
+.status-pill-gradient-warn {
+  background: linear-gradient(
+    135deg,
+    rgba(245, 158, 11, 0.18),
+    rgba(255, 107, 0, 0.1)
+  );
+}
+
+.status-pill-gradient-err {
+  background: linear-gradient(
+    135deg,
+    rgba(239, 68, 68, 0.16),
+    rgba(225, 29, 72, 0.1)
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Micro latency bar (gradasi)                                         */
+/* ------------------------------------------------------------------ */
+.latency-bar {
+  height: 4px;
+  border-radius: 9999px;
+  background: var(--bg-surface-subtle);
+  overflow: hidden;
+}
+
+.latency-bar-fill {
+  height: 100%;
+  border-radius: 9999px;
+  background: var(--latency-grad, var(--grad-brand));
+  transition: width 300ms ease;
+}
+
+/* ------------------------------------------------------------------ */
+/* Lane accents (diagram pipeline)                                     */
+/* ------------------------------------------------------------------ */
+.lane-accent-bar {
+  height: 3px;
+  border-radius: 9999px;
+}
+
+.lane-accent-tidal {
+  background: var(--grad-tidal);
+}
+
+.lane-accent-netease {
+  background: var(--grad-netease);
+}
+
+.lane-accent-archive {
+  background: var(--grad-archive);
+}
+
+/* Kartu detail/inspector dengan glass + border gradasi. */
+.inspector-glass {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--glass-bg), var(--glass-bg)) padding-box,
+    var(--grad-brand) border-box;
+}
+
+/* Node/jalur aktif: border gradasi halus. */
+.node-gradient-active {
+  border: 1px solid transparent !important;
+  background:
+    linear-gradient(var(--bg-surface), var(--bg-surface)) padding-box,
+    var(--grad-brand) border-box;
+}
+
+/* Chip selector sumber katalog yang aktif, per jalur. */
+.source-chip-tidal {
+  background: linear-gradient(135deg, rgba(6, 182, 212, 0.16), rgba(99, 102, 241, 0.16));
+  color: var(--lane-tidal);
+}
+
+.source-chip-netease {
+  background: linear-gradient(135deg, rgba(255, 107, 0, 0.16), rgba(225, 29, 72, 0.16));
+  color: var(--lane-netease);
+}
+
+.source-chip-archive {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(13, 148, 136, 0.16));
+  color: var(--lane-archive);
+}
+
+/* Tab workspace aktif: garis bawah gradasi. */
+.tab-active-gradient {
+  position: relative;
+  color: var(--text-primary);
+}
+
+.tab-active-gradient::after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 9999px;
+  background: var(--grad-brand);
+}
+
+/* ------------------------------------------------------------------ */
+/* Audio player: progress bar bergradasi                               */
+/* ------------------------------------------------------------------ */
+.player-seek {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    90deg,
+    #06b6d4 0%,
+    #6366f1 var(--seek-pct, 0%),
+    var(--bg-surface-subtle) var(--seek-pct, 0%)
+  );
+  outline-offset: 4px;
+  cursor: pointer;
+}
+
+.player-seek::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 2px solid #6366f1;
+  box-shadow: 0 1px 6px rgba(99, 102, 241, 0.55);
+}
+
+.player-seek::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 2px solid #6366f1;
+  box-shadow: 0 1px 6px rgba(99, 102, 241, 0.55);
+}
+
+.player-seek::-moz-range-track {
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--bg-surface-subtle);
+}
+
+.player-seek::-moz-range-progress {
+  height: 6px;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #06b6d4, #6366f1);
+}
+
+/* ------------------------------------------------------------------ */
+/* Animasi                                                             */
+/* ------------------------------------------------------------------ */
 @keyframes pipelineFlow {
   from {
     stroke-dashoffset: 24;
@@ -151,6 +642,27 @@ html.dark,
   }
 }
 
+@keyframes themeIconPop {
+  0% {
+    transform: rotate(-60deg) scale(0.6);
+    opacity: 0;
+  }
+  100% {
+    transform: rotate(0deg) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes statusGlowPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 4px 1px rgba(16, 185, 129, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 10px 3px rgba(16, 185, 129, 0.55);
+  }
+}
+
 .animate-pipeline-flow {
   animation: pipelineFlow 2.4s linear infinite;
 }
@@ -163,18 +675,70 @@ html.dark,
   animation: pipelineFlowReverse 2.6s linear infinite;
 }
 
-html.dark .pipeline-flow-active {
-  filter: drop-shadow(0 0 3px rgba(52, 211, 153, 0.32));
+.theme-icon-pop {
+  animation: themeIconPop 240ms ease-out;
+}
+
+.status-dot-pulse {
+  animation: statusGlowPulse 2.4s ease-in-out infinite;
 }
 
 html.dark .pipeline-node-active {
   filter: drop-shadow(0 0 8px rgba(52, 211, 153, 0.14));
 }
 
+/* Glow lembut untuk aliran SVG di Night-Mode, tajam di Light-Mode. */
+.pipeline-flow-active {
+  filter: drop-shadow(0 0 2px rgba(59, 130, 246, 0.35));
+}
+
+html.dark .pipeline-flow-active {
+  filter: drop-shadow(0 0 4px rgba(56, 189, 248, 0.45));
+}
+
+.pipeline-flow-tidal {
+  filter: drop-shadow(0 0 2px rgba(59, 130, 246, 0.4));
+}
+
+.pipeline-flow-netease {
+  filter: drop-shadow(0 0 2px rgba(225, 29, 72, 0.4));
+}
+
+.pipeline-flow-archive {
+  filter: drop-shadow(0 0 2px rgba(16, 185, 129, 0.4));
+}
+
+html.dark .pipeline-flow-tidal {
+  filter: drop-shadow(0 0 5px rgba(56, 189, 248, 0.5));
+}
+
+html.dark .pipeline-flow-netease {
+  filter: drop-shadow(0 0 5px rgba(244, 63, 94, 0.5));
+}
+
+html.dark .pipeline-flow-archive {
+  filter: drop-shadow(0 0 5px rgba(52, 211, 153, 0.5));
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-pipeline-flow,
   .animate-pipeline-flow-degraded,
-  .animate-pipeline-flow-reverse {
+  .animate-pipeline-flow-reverse,
+  .theme-icon-pop,
+  .status-dot-pulse {
     animation: none;
+  }
+
+  .mesh-blob,
+  .bento-card,
+  .btn-gradient,
+  .btn-gradient-warm {
+    transition: none;
+  }
+
+  .bento-card:hover,
+  .btn-gradient:hover:not(:disabled),
+  .btn-gradient-warm:hover:not(:disabled) {
+    transform: none;
   }
 }

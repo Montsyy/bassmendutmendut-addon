@@ -63,7 +63,7 @@ export function AccountPoolHealth({
           onClick={onRefresh}
           disabled={loading}
           aria-label="Refresh public pool health"
-          className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--accent-solid)] disabled:cursor-not-allowed disabled:opacity-60"
+          className="btn-admin-glow inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--accent-solid)] disabled:cursor-not-allowed disabled:opacity-60"
         >
           <IconRefresh
             className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
@@ -122,6 +122,15 @@ export function AccountPoolHealth({
             const meta = getAccountStatusMeta(account.status);
             const isSelected = selectedSlot === account.slot;
             const isPrimary = idx === activeSlotIndex;
+            const latencyPct =
+              account.latencyMs && account.latencyMs > 0
+                ? Math.min(100, Math.round((account.latencyMs / 1000) * 100))
+                : 0;
+            const dotGlow = meta.isActive
+              ? "status-dot status-dot-ok"
+              : meta.isWarning
+                ? "status-dot status-dot-warn"
+                : "status-dot status-dot-err";
 
             return (
               <div
@@ -140,7 +149,7 @@ export function AccountPoolHealth({
                 aria-pressed={isSelected}
                 className={`cursor-pointer rounded-xl border p-4 transition-all ${
                   isSelected
-                    ? "border-[var(--border-strong)] bg-[var(--bg-surface)] ring-1 ring-white/10"
+                    ? "gradient-border-tidal bg-[var(--bg-surface)]"
                     : "border-[var(--border-hairline)] bg-[var(--bg-subtle)]/75 hover:border-[var(--border-strong)]"
                 }`}
               >
@@ -154,17 +163,23 @@ export function AccountPoolHealth({
                       {account.countryCode}
                     </span>
                     {isPrimary && (
-                      <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-medium text-emerald-300">
+                      <span className="rounded-md border border-[var(--status-ok-border)] bg-[var(--status-ok-bg)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--status-ok-text)]">
                         Active Slot
                       </span>
                     )}
                   </div>
 
                   <span
-                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium ${meta.badgeClass}`}
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium ${meta.badgeClass} ${
+                      meta.isActive
+                        ? "status-pill-gradient-ok"
+                        : meta.isWarning
+                          ? "status-pill-gradient-warn"
+                          : "status-pill-gradient-err"
+                    }`}
                   >
                     <span
-                      className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`}
+                      className={`h-1.5 w-1.5 rounded-full ${meta.dotClass} ${dotGlow}`}
                       aria-hidden="true"
                     />
                     {meta.label}
@@ -201,6 +216,20 @@ export function AccountPoolHealth({
                 <p className="mt-2.5 truncate font-mono text-[11px] text-[var(--text-muted)]">
                   {account.detail}
                 </p>
+
+                <div
+                  className="latency-bar mt-3"
+                  role="img"
+                  aria-label={`Latensi ${account.slot}: ${formatLatency(account.latencyMs)}`}
+                >
+                  <div
+                    className="latency-bar-fill"
+                    style={{
+                      width: `${latencyPct}%`,
+                      background: "var(--grad-tidal)",
+                    }}
+                  />
+                </div>
               </div>
             );
           })}

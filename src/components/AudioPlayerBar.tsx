@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { attachDashStream, type DashPlaybackController } from "./dash-audio";
 import {
   IconAlertCircle,
@@ -106,6 +106,7 @@ export function AudioPlayerBar({
 
   const { track, stream, fallbackNotice } = playback;
   const coverUrl = track.coverArt?.sm || track.coverArt?.md || track.artworkURL;
+  const seekPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
 
   const togglePlay = () => {
     const audio = audioRef.current;
@@ -131,6 +132,11 @@ export function AudioPlayerBar({
       aria-label="Audio player"
       className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border-strong)] bg-[var(--bg-surface)]/95 shadow-lg backdrop-blur"
     >
+      <div
+        aria-hidden="true"
+        className="lane-accent-bar absolute inset-x-0 top-0"
+        style={{ background: "var(--grad-brand)" }}
+      />
       <audio
         ref={audioRef}
         preload="metadata"
@@ -204,7 +210,7 @@ export function AudioPlayerBar({
               type="button"
               onClick={togglePlay}
               aria-label={isPlaying ? "Pause" : "Play"}
-              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--accent-solid)] text-white transition-colors hover:bg-[var(--accent-hover)]"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full btn-gradient"
             >
               {isPlaying ? (
                 <IconPause className="h-4 w-4" />
@@ -225,7 +231,8 @@ export function AudioPlayerBar({
               step={1}
               value={Math.min(currentTime, duration > 0 ? duration : 1)}
               onChange={(e) => handleSeek(Number(e.target.value))}
-              className="h-11 w-full cursor-pointer accent-zinc-900"
+              style={{ "--seek-pct": `${seekPct}%` } as CSSProperties}
+              className="player-seek h-11 w-full cursor-pointer"
             />
 
             <span className="w-10 shrink-0 font-mono text-xs tabular-nums text-[var(--text-secondary)]">

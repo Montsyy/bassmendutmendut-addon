@@ -1086,7 +1086,7 @@ export function AdminPanel() {
 
   if (authLoading) {
     return (
-      <section className="mx-auto max-w-md rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
+      <section className="mx-auto max-w-md gradient-border rounded-2xl p-6">
         <div className="flex items-center gap-3 text-sm text-[var(--text-secondary)]">
           <IconRefresh className="h-4 w-4 animate-spin" />
           <span>Memverifikasi sesi admin...</span>
@@ -1097,7 +1097,7 @@ export function AdminPanel() {
 
   if (!authenticated) {
     return (
-      <section className="mx-auto max-w-md rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
+      <section className="mx-auto max-w-md gradient-border rounded-2xl p-6">
         <div className="flex items-center gap-2.5">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-primary)]">
             <IconLock className="h-4 w-4" />
@@ -1141,7 +1141,7 @@ export function AdminPanel() {
           <button
             type="submit"
             disabled={authLoading}
-            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[var(--accent-solid)] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[var(--accent-hover)] disabled:opacity-50"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg btn-gradient px-4 py-2.5 text-sm font-medium disabled:opacity-50"
           >
             <IconShield className="h-4 w-4" />
             <span>Buka Panel Admin</span>
@@ -1181,7 +1181,7 @@ export function AdminPanel() {
             onClick={() => setActiveWorkspaceTab("pool")}
             className={`inline-flex min-h-[40px] items-center gap-2 rounded-lg px-4 py-2 text-xs font-medium transition-colors sm:text-sm ${
               activeWorkspaceTab === "pool"
-                ? "border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
+                ? "border border-[var(--border-hairline)] tab-active-gradient bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
@@ -1198,7 +1198,7 @@ export function AdminPanel() {
             onClick={() => setActiveWorkspaceTab("catalog")}
             className={`inline-flex min-h-[40px] items-center gap-2 rounded-lg px-4 py-2 text-xs font-medium transition-colors sm:text-sm ${
               activeWorkspaceTab === "catalog"
-                ? "border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
+                ? "border border-[var(--border-hairline)] tab-active-gradient bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
@@ -1210,7 +1210,7 @@ export function AdminPanel() {
         <button
           type="button"
           onClick={handleLockSession}
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+          className="btn-admin-glow inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
         >
           <IconLock className="h-3.5 w-3.5" />
           <span>Kunci Sesi</span>
@@ -1226,7 +1226,8 @@ export function AdminPanel() {
         className="space-y-6"
       >
         {/* Main Health & Account Pool Card */}
-        <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6">
+        <section className="relative overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6">
+        <div aria-hidden="true" className="lane-accent-bar absolute inset-x-0 top-0" style={{ background: "var(--grad-brand)" }} />
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-base font-semibold text-[var(--text-primary)]">
@@ -1248,7 +1249,7 @@ export function AdminPanel() {
                 );
               }}
               disabled={healthLoading}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-[var(--accent-solid)] px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-[var(--accent-hover)] disabled:opacity-60"
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-lg btn-gradient px-3.5 py-2 text-xs font-medium disabled:opacity-60"
             >
               <IconActivity
                 className={`h-3.5 w-3.5 ${healthLoading ? "animate-pulse" : ""}`}
@@ -1467,7 +1468,7 @@ export function AdminPanel() {
               type="button"
               onClick={handleVercelSync}
               disabled={syncLoading}
-              className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface)] disabled:opacity-60"
+              className="btn-admin-glow inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface)] disabled:opacity-60"
             >
               <IconRefresh
                 className={`h-3.5 w-3.5 ${syncLoading ? "animate-spin" : ""}`}
@@ -1543,7 +1544,8 @@ export function AdminPanel() {
       </section>
 
       {/* Auto-Flow Tidal Login & Manual Card */}
-      <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+      <section className="relative overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+        <div aria-hidden="true" className="lane-accent-bar absolute inset-x-0 top-0" style={{ background: "var(--grad-warm)" }} />
         <button
           type="button"
           onClick={() => setCardOpen((prev) => !prev)}
@@ -1577,7 +1579,7 @@ export function AdminPanel() {
                 onClick={() => setAddMode("auto")}
                 className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                   addMode === "auto"
-                    ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
+                    ? "tab-active-gradient bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 }`}
               >
@@ -1588,7 +1590,7 @@ export function AdminPanel() {
                 onClick={() => setAddMode("manual")}
                 className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                   addMode === "manual"
-                    ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
+                    ? "tab-active-gradient bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 }`}
               >
@@ -1632,7 +1634,7 @@ export function AdminPanel() {
                     disabled={
                       flowState === "starting" || flowState === "waiting_user"
                     }
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[var(--accent-solid)] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[var(--accent-hover)] disabled:opacity-60"
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-lg btn-gradient px-5 py-2.5 text-sm font-medium disabled:opacity-60"
                   >
                     {flowState === "starting" || flowState === "waiting_user" ? (
                       <IconRefresh className="h-4 w-4 animate-spin" />
@@ -1955,7 +1957,7 @@ export function AdminPanel() {
                 <div className="sm:col-span-2">
                   <button
                     type="submit"
-                    className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-[var(--accent-solid)] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[var(--accent-hover)]"
+                    className="inline-flex min-h-[40px] items-center gap-2 rounded-lg btn-gradient px-4 py-2 text-xs font-medium"
                   >
                     <IconPlus className="h-3.5 w-3.5" />
                     <span>Tambahkan ke Sesi</span>

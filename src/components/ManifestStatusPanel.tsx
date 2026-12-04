@@ -3,14 +3,44 @@
 import { useState } from "react";
 import {
   IconAlertCircle,
+  IconArchive,
   IconCheck,
   IconCopy,
   IconExternalLink,
   IconLink,
   IconLock,
+  IconMusic,
+  IconRadio,
   IconRefresh,
 } from "./icons";
 import type { AdminManifestResponse } from "./types";
+
+const MANIFEST_LANES = [
+  {
+    id: "tidal",
+    name: "Tidal",
+    note: "Best-Available Quality · Hi-Res / Lossless",
+    borderClass: "gradient-border-tidal",
+    textClass: "text-gradient-tidal",
+    icon: <IconRadio className="h-4 w-4 text-cyan-500" />,
+  },
+  {
+    id: "netease",
+    name: "NetEase Non-VIP",
+    note: "Strict Non-VIP · Lossless / MP3 320",
+    borderClass: "gradient-border-netease",
+    textClass: "text-gradient-netease",
+    icon: <IconMusic className="h-4 w-4 text-orange-500" />,
+  },
+  {
+    id: "archive",
+    name: "Internet Archive",
+    note: "Public Audio · 24-bit FLAC / MP3 / Ogg",
+    borderClass: "gradient-border-archive",
+    textClass: "text-gradient-archive",
+    icon: <IconArchive className="h-4 w-4 text-emerald-500" />,
+  },
+] as const;
 
 interface ManifestStatusPanelProps {
   manifest: AdminManifestResponse | null;
@@ -28,6 +58,27 @@ export function ManifestStatusPanel({
   onRefresh,
 }: ManifestStatusPanelProps) {
   const [copiedTarget, setCopiedTarget] = useState<CopyTarget>(null);
+  const [copiedLane, setCopiedLane] = useState<string | null>(null);
+
+  const handleCopyLane = async (laneId: string, value: string) => {
+    if (!value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedLane(laneId);
+      setTimeout(() => {
+        setCopiedLane((prev) => (prev === laneId ? null : prev));
+      }, 2000);
+    } catch {
+      // Fallback: fokus ke field manifest agar bisa disalin manual.
+      const input = document.getElementById(
+        "admin-manifest-url-field"
+      ) as HTMLInputElement | null;
+      if (input) {
+        input.focus();
+        input.select();
+      }
+    }
+  };
 
   const handleCopy = async (
     target: Exclude<CopyTarget, null>,
@@ -59,8 +110,13 @@ export function ManifestStatusPanel({
   return (
     <section
       aria-labelledby="admin-manifest-heading"
-      className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6"
+      className="gradient-border relative overflow-hidden rounded-2xl p-5 sm:p-6"
     >
+      <div
+        aria-hidden="true"
+        className="lane-accent-bar absolute inset-x-0 top-0"
+        style={{ background: "var(--grad-brand)" }}
+      />
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-hairline)] pb-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2.5">
@@ -162,7 +218,7 @@ export function ManifestStatusPanel({
               }
               disabled={!manifestUrl}
               aria-label="Copy Private Manifest URL"
-              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg bg-[var(--accent-solid)] px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-[var(--accent-hover)] disabled:opacity-50"
+              className="btn-gradient inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors disabled:opacity-50"
             >
               {isManifestCopied ? (
                 <>
@@ -231,6 +287,52 @@ export function ManifestStatusPanel({
             )}
           </button>
         </div>
+      </div>
+
+      {/* Tiga jalur dalam satu manifest — masing-masing dengan One-Click Copy */}
+      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {MANIFEST_LANES.map((lane) => {
+          const isCopied = copiedLane === lane.id;
+          return (
+            <div
+              key={lane.id}
+              className={`${lane.borderClass} rounded-xl p-4 transition-transform duration-150 hover:-translate-y-0.5`}
+            >
+              <div className="flex items-center gap-2">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)]">
+                  {lane.icon}
+                </span>
+                <h3
+                  className={`${lane.textClass} text-sm font-bold tracking-tight`}
+                >
+                  {lane.name}
+                </h3>
+              </div>
+              <p className="mt-2 font-mono text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                {lane.note}
+              </p>
+              <button
+                type="button"
+                onClick={() => void handleCopyLane(lane.id, manifestUrl)}
+                disabled={!manifestUrl}
+                aria-label={`Salin manifest untuk ${lane.name}`}
+                className="btn-admin-glow mt-3 inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] disabled:opacity-50"
+              >
+                {isCopied ? (
+                  <>
+                    <IconCheck className="h-3.5 w-3.5 text-emerald-500" />
+                    <span>Tersalin</span>
+                  </>
+                ) : (
+                  <>
+                    <IconCopy className="h-3.5 w-3.5" />
+                    <span>Salin Manifest</span>
+                  </>
+                )}
+              </button>
+            </div>
+          );
+        })}
       </div>
 
       <span aria-live="polite" className="sr-only">

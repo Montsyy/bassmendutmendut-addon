@@ -53,12 +53,24 @@ const SOURCE_OPTIONS: Array<{
 function renderSourceIcon(source: CatalogSource) {
   switch (source) {
     case "netease":
-      return <IconMusic className="h-3.5 w-3.5 text-sky-400" />;
+      return <IconMusic className="h-3.5 w-3.5 text-orange-500" />;
     case "archive":
-      return <IconArchive className="h-3.5 w-3.5 text-zinc-300" />;
+      return <IconArchive className="h-3.5 w-3.5 text-emerald-500" />;
     case "tidal":
     default:
-      return <IconRadio className="h-3.5 w-3.5 text-emerald-400" />;
+      return <IconRadio className="h-3.5 w-3.5 text-cyan-500" />;
+  }
+}
+
+function sourceChipClass(source: CatalogSource): string {
+  switch (source) {
+    case "netease":
+      return "source-chip-netease";
+    case "archive":
+      return "source-chip-archive";
+    case "tidal":
+    default:
+      return "source-chip-tidal";
   }
 }
 
@@ -350,7 +362,7 @@ export function CatalogBrowser({
         key={track.id}
         className={`flex flex-col gap-4 rounded-xl border p-4 transition-colors sm:flex-row sm:items-center sm:justify-between ${
           isPlayingThis
-            ? "border-[var(--accent-solid)] bg-[var(--bg-subtle)]"
+            ? "gradient-border-tidal"
             : "border-[var(--border-hairline)] bg-[var(--bg-surface)]"
         }`}
       >
@@ -431,7 +443,7 @@ export function CatalogBrowser({
             onClick={() => void handlePlayTrack(track)}
             disabled={isResolvingPlay}
             aria-label={`Play ${track.title}`}
-            className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--accent-solid)] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:opacity-60 sm:flex-initial"
+            className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg btn-gradient px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-60 sm:flex-initial"
           >
             <IconPlay className="h-4 w-4" />
             <span>
@@ -503,7 +515,7 @@ export function CatalogBrowser({
                   aria-pressed={selected}
                   className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors sm:text-sm ${
                     selected
-                      ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
+                      ? `${sourceChipClass(option.id)} shadow-xs`
                       : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   }`}
                 >
@@ -527,7 +539,7 @@ export function CatalogBrowser({
                 aria-pressed={searchType === "tracks"}
                 className={`min-h-[36px] rounded-md px-3.5 text-sm font-medium transition-colors ${
                   searchType === "tracks"
-                    ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
+                    ? "tab-active-gradient bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 }`}
               >
@@ -539,7 +551,7 @@ export function CatalogBrowser({
                 aria-pressed={searchType === "albums"}
                 className={`min-h-[36px] rounded-md px-3.5 text-sm font-medium transition-colors ${
                   searchType === "albums"
-                    ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
+                    ? "tab-active-gradient bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 }`}
               >
@@ -606,7 +618,7 @@ export function CatalogBrowser({
           <button
             type="submit"
             disabled={loading}
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-[var(--accent-solid)] px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg btn-gradient px-5 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-60"
           >
             <IconSearch className="h-4 w-4" />
             <span>{loading ? "Searching" : "Search"}</span>
