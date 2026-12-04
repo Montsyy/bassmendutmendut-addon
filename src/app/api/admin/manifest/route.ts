@@ -28,12 +28,6 @@ export async function GET(req: NextRequest) {
   const encodedKey = encodeURIComponent(resolved.key);
   const baseUrl = `${origin}/u/${encodedKey}`;
   const manifestUrl = `${baseUrl}/manifest.json`;
-  const neteaseBaseUrl = `${baseUrl}/netease`;
-  const neteaseManifestUrl = `${neteaseBaseUrl}/manifest.json`;
-  const neteaseStreamBaseUrl = `${neteaseBaseUrl}/stream`;
-  const archiveBaseUrl = `${baseUrl}/archive`;
-  const archiveManifestUrl = `${archiveBaseUrl}/manifest.json`;
-  const archiveStreamBaseUrl = `${archiveBaseUrl}/stream`;
 
   return jsonResponse(
     {
@@ -45,12 +39,6 @@ export async function GET(req: NextRequest) {
       manifestUrl,
       searchUrl: `${baseUrl}/search`,
       streamBaseUrl: `${baseUrl}/stream`,
-      neteaseBaseUrl,
-      neteaseManifestUrl,
-      neteaseStreamBaseUrl,
-      archiveBaseUrl,
-      archiveManifestUrl,
-      archiveStreamBaseUrl,
       keySource: resolved.source,
     },
     {

@@ -12,7 +12,10 @@ import {
   privateAddonForbiddenResponse,
 } from "@/lib/manifest-auth";
 import { getBaseUrl } from "@/lib/origin";
+import { resolveArchiveStream } from "@/lib/providers/archive";
+import { resolveNetEaseStream } from "@/lib/providers/netease";
 import { resolveStream } from "@/lib/tidal-client";
+import { parseUnifiedTrackId } from "@/lib/unified-bitchord";
 
 export const runtime = "nodejs";
 
@@ -50,12 +53,19 @@ export async function GET(
     const baseOrigin = getBaseUrl(req).replace(/\/+$/, "");
     const scopedBaseUrl = `${baseOrigin}/u/${encodeURIComponent(token)}`;
 
-    const stream = await resolveStream({
-      id,
-      baseUrl: scopedBaseUrl,
-      quality,
-      atmos,
-    });
+    const parsed = parseUnifiedTrackId(id);
+
+    const stream =
+      parsed.source === "netease"
+        ? await resolveNetEaseStream({ id: parsed.id, quality })
+        : parsed.source === "archive"
+          ? await resolveArchiveStream({ id: parsed.id, quality })
+          : await resolveStream({
+              id: parsed.id,
+              baseUrl: scopedBaseUrl,
+              quality,
+              atmos,
+            });
 
     return jsonResponse(stream, {
       status: 200,

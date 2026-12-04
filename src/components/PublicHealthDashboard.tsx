@@ -172,7 +172,7 @@ export function PublicHealthDashboard({
       {/* Overview Stats Cards */}
       <section aria-label="System overview metrics">
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="noir-panel rounded-xl border border-[var(--border-hairline)] p-4">
+          <div className="card p-4">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
                 Healthy Accounts
@@ -187,7 +187,7 @@ export function PublicHealthDashboard({
             </p>
           </div>
 
-          <div className="noir-panel rounded-xl border border-[var(--border-hairline)] p-4">
+          <div className="card p-4">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
                 Avg API Latency
@@ -203,7 +203,7 @@ export function PublicHealthDashboard({
             </p>
           </div>
 
-          <div className="noir-panel rounded-xl border border-[var(--border-hairline)] p-4">
+          <div className="card p-4">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
                 Routing Strategy
@@ -211,14 +211,14 @@ export function PublicHealthDashboard({
               <IconRoute className="h-4 w-4 text-[var(--text-secondary)]" />
             </div>
             <div className="mt-2 text-base font-semibold tracking-tight text-[var(--text-primary)] sm:text-lg">
-              3 Isolated Lanes
+              1 Unified Manifest
             </div>
             <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              Tidal Round-Robin + Dedicated NetEase &amp; Archive
+              Tidal Round-Robin + NetEase Non-VIP &amp; Archive
             </p>
           </div>
 
-          <div className="noir-panel rounded-xl border border-[var(--border-hairline)] p-4">
+          <div className="card p-4">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
                 Stream Mode
@@ -243,7 +243,7 @@ export function PublicHealthDashboard({
             return (
               <div
                 key={card.id}
-                className="noir-panel rounded-xl border border-[var(--border-hairline)] p-4"
+                className="card p-4"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2.5">

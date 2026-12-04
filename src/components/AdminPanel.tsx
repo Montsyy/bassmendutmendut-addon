@@ -1978,18 +1978,6 @@ export function AdminPanel() {
         <CatalogBrowser
           adminPassword={adminPassword}
           streamBaseUrl={manifestInfo?.streamBaseUrl ?? null}
-          neteaseStreamBaseUrl={
-            manifestInfo?.neteaseStreamBaseUrl ??
-            (manifestInfo?.baseUrl
-              ? `${manifestInfo.baseUrl}/netease/stream`
-              : null)
-          }
-          archiveStreamBaseUrl={
-            manifestInfo?.archiveStreamBaseUrl ??
-            (manifestInfo?.baseUrl
-              ? `${manifestInfo.baseUrl}/archive/stream`
-              : null)
-          }
           activeTrackId={playback?.track.id ?? null}
           onPlayStream={setPlayback}
         />

@@ -32,7 +32,7 @@ export function AccountPoolHealth({
   return (
     <section
       aria-labelledby="account-pool-health-heading"
-      className="noir-panel rounded-2xl border border-[var(--border-hairline)] p-5 sm:p-6"
+      className="card p-5 sm:p-6"
     >
       <div className="flex flex-col gap-3 border-b border-[var(--border-hairline)] pb-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -80,13 +80,13 @@ export function AccountPoolHealth({
               className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-4"
             >
               <div className="flex items-center justify-between">
-                <div className="h-4 w-24 animate-pulse rounded bg-white/10" />
-                <div className="h-5 w-16 animate-pulse rounded-full bg-white/10" />
+                <div className="h-4 w-24 animate-pulse rounded bg-[var(--bg-surface-hover)]" />
+                <div className="h-5 w-16 animate-pulse rounded-full bg-[var(--bg-surface-hover)]" />
               </div>
               <div className="mt-4 grid grid-cols-3 gap-2">
-                <div className="h-12 animate-pulse rounded-lg bg-white/5" />
-                <div className="h-12 animate-pulse rounded-lg bg-white/5" />
-                <div className="h-12 animate-pulse rounded-lg bg-white/5" />
+                <div className="h-12 animate-pulse rounded-lg bg-[var(--bg-surface-hover)]" />
+                <div className="h-12 animate-pulse rounded-lg bg-[var(--bg-surface-hover)]" />
+                <div className="h-12 animate-pulse rounded-lg bg-[var(--bg-surface-hover)]" />
               </div>
             </div>
           ))}
@@ -110,7 +110,7 @@ export function AccountPoolHealth({
 
           <Link
             href="/admin"
-            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--accent-solid)] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[var(--accent-hover)]"
+            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--accent-primary)] px-4 py-2 text-xs font-medium text-[var(--accent-primary-fg)] transition-opacity hover:opacity-90"
           >
             <IconShield className="h-3.5 w-3.5" />
             <span>Admin Login</span>

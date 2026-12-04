@@ -108,12 +108,6 @@ export interface AdminManifestResponse {
   manifestUrl: string;
   searchUrl: string;
   streamBaseUrl: string;
-  neteaseBaseUrl?: string;
-  neteaseManifestUrl?: string;
-  neteaseStreamBaseUrl?: string;
-  archiveBaseUrl?: string;
-  archiveManifestUrl?: string;
-  archiveStreamBaseUrl?: string;
   keySource: "env" | "derived";
 }
 

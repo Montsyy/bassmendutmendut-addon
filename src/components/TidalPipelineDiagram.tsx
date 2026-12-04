@@ -85,15 +85,33 @@ function getLaneStatusMeta(
 }
 
 function HorizontalConnector({
-  active,
-  offline,
+  status,
+  highlighted = false,
+  dimmed = false,
 }: {
-  active: boolean;
-  offline: boolean;
+  status: DedicatedRouteHealthStatus;
+  highlighted?: boolean;
+  dimmed?: boolean;
 }) {
-  const stroke = offline ? "#fb7185" : active ? "#34d399" : "#fbbf24";
+  const isHealthy = status === "healthy";
+  const isDegraded = status === "degraded";
+  const stroke = isHealthy
+    ? "var(--status-ok)"
+    : isDegraded
+      ? "var(--status-warn)"
+      : "var(--status-err)";
+  const flowWidth = highlighted ? 2.5 : isHealthy ? 2 : 1.75;
+  const flowClass = isHealthy
+    ? "animate-pipeline-flow pipeline-flow-active"
+    : isDegraded
+      ? "animate-pipeline-flow-degraded"
+      : "";
+
   return (
-    <div className="flex w-5 shrink-0 items-center justify-center xl:w-7">
+    <div
+      className="flex w-5 shrink-0 items-center justify-center transition-opacity duration-150 ease-out xl:w-7"
+      style={{ opacity: dimmed ? 0.35 : 1 }}
+    >
       <svg
         viewBox="0 0 40 20"
         className="h-5 w-full overflow-visible"
@@ -104,9 +122,8 @@ function HorizontalConnector({
           y1="10"
           x2="34"
           y2="10"
-          stroke={stroke}
-          strokeOpacity={active ? 0.25 : 0.3}
-          strokeWidth="2"
+          stroke="var(--border-hairline)"
+          strokeWidth="1.5"
         />
         <line
           x1="0"
@@ -114,19 +131,19 @@ function HorizontalConnector({
           x2="34"
           y2="10"
           stroke={stroke}
-          strokeWidth="2"
-          strokeDasharray={active ? "6 6" : "4 4"}
-          strokeOpacity={active ? 0.95 : 0.6}
-          className={active ? "animate-pipeline-flow" : ""}
+          strokeWidth={flowWidth}
+          strokeDasharray={isHealthy ? "6 6" : isDegraded ? "4 8" : "3 6"}
+          strokeOpacity={isHealthy ? 0.95 : isDegraded ? 0.72 : 0.38}
+          className={flowClass}
         />
         <path
           d="M31 6 L37 10 L31 14"
           fill="none"
           stroke={stroke}
-          strokeWidth="1.75"
+          strokeWidth={highlighted ? 2.1 : 1.75}
           strokeLinecap="round"
           strokeLinejoin="round"
-          strokeOpacity={active ? 0.95 : 0.65}
+          strokeOpacity={isHealthy ? 0.95 : isDegraded ? 0.75 : 0.45}
         />
       </svg>
     </div>
@@ -134,24 +151,41 @@ function HorizontalConnector({
 }
 
 function VerticalConnector({
-  active,
-  offline,
+  status,
+  highlighted = false,
+  dimmed = false,
 }: {
-  active: boolean;
-  offline: boolean;
+  status: DedicatedRouteHealthStatus;
+  highlighted?: boolean;
+  dimmed?: boolean;
 }) {
-  const stroke = offline ? "#fb7185" : active ? "#34d399" : "#fbbf24";
+  const isHealthy = status === "healthy";
+  const isDegraded = status === "degraded";
+  const stroke = isHealthy
+    ? "var(--status-ok)"
+    : isDegraded
+      ? "var(--status-warn)"
+      : "var(--status-err)";
+  const flowWidth = highlighted ? 2.5 : isHealthy ? 2 : 1.75;
+  const flowClass = isHealthy
+    ? "animate-pipeline-flow pipeline-flow-active"
+    : isDegraded
+      ? "animate-pipeline-flow-degraded"
+      : "";
+
   return (
-    <div className="flex h-7 items-center justify-center">
+    <div
+      className="flex h-7 items-center justify-center transition-opacity duration-150 ease-out"
+      style={{ opacity: dimmed ? 0.35 : 1 }}
+    >
       <svg viewBox="0 0 20 28" className="h-7 w-5" aria-hidden="true">
         <line
           x1="10"
           y1="0"
           x2="10"
           y2="22"
-          stroke={stroke}
-          strokeOpacity={active ? 0.25 : 0.3}
-          strokeWidth="2"
+          stroke="var(--border-hairline)"
+          strokeWidth="1.5"
         />
         <line
           x1="10"
@@ -159,19 +193,19 @@ function VerticalConnector({
           x2="10"
           y2="22"
           stroke={stroke}
-          strokeWidth="2"
-          strokeDasharray={active ? "5 5" : "4 4"}
-          strokeOpacity={active ? 0.95 : 0.6}
-          className={active ? "animate-pipeline-flow" : ""}
+          strokeWidth={flowWidth}
+          strokeDasharray={isHealthy ? "5 5" : isDegraded ? "4 8" : "3 6"}
+          strokeOpacity={isHealthy ? 0.95 : isDegraded ? 0.72 : 0.38}
+          className={flowClass}
         />
         <path
           d="M6 19 L10 25 L14 19"
           fill="none"
           stroke={stroke}
-          strokeWidth="1.75"
+          strokeWidth={highlighted ? 2.1 : 1.75}
           strokeLinecap="round"
           strokeLinejoin="round"
-          strokeOpacity={active ? 0.95 : 0.65}
+          strokeOpacity={isHealthy ? 0.95 : isDegraded ? 0.75 : 0.45}
         />
       </svg>
     </div>
@@ -184,7 +218,10 @@ export function TidalPipelineDiagram({
   selectedSlot,
   onSelectSlot,
 }: TidalPipelineDiagramProps) {
-  const [hoveredSlot, setHoveredSlot] = useState<string | null>(null);
+  const [activeNodeId, setActiveNodeId] = useState<string | null>(null);
+  const [activeLaneId, setActiveLaneId] = useState<string | null>(null);
+  const [pinnedNodeId, setPinnedNodeId] = useState<string | null>(null);
+  const [pinnedLaneId, setPinnedLaneId] = useState<string | null>(null);
 
   const accounts = data?.accounts ?? [];
   const hasHealthy = (data?.summary.healthyCount ?? 0) > 0;
@@ -206,15 +243,61 @@ export function TidalPipelineDiagram({
   const archiveRoute = data?.dedicatedRoutes?.archive;
   const archiveMeta = getLaneStatusMeta(archiveRoute?.status, loading);
 
+  const effectiveNodeId =
+    activeNodeId ?? pinnedNodeId ?? (selectedSlot ? `slot:${selectedSlot}` : null);
+  const effectiveLaneId =
+    activeLaneId ?? pinnedLaneId ?? (selectedSlot ? "lane-1" : null);
+
+  const lane1ConnectorStatus: DedicatedRouteHealthStatus = isOffline
+    ? "offline"
+    : hasHealthy
+      ? "healthy"
+      : "degraded";
+
+  const operationalLanesCount =
+    (tidalLaneStatus === "healthy" ? 1 : 0) +
+    (neteaseRoute?.status === "healthy" ? 1 : 0) +
+    (archiveRoute?.status === "healthy" ? 1 : 0);
+
   const inspectedSlotName =
-    hoveredSlot ??
-    selectedSlot ??
-    (activeSlotIndex !== null ? accounts[activeSlotIndex]?.slot : null) ??
-    accounts[0]?.slot ??
-    null;
+    effectiveNodeId?.startsWith("slot:") ? effectiveNodeId.slice(5) : null;
 
   const inspectedAccount: PublicAccountHealth | null =
     accounts.find((acc) => acc.slot === inspectedSlotName) ?? null;
+
+  function getNodeProps(nodeId: string, laneId: string) {
+    return {
+      tabIndex: 0,
+      onMouseEnter: () => {
+        setActiveNodeId(nodeId);
+        setActiveLaneId(laneId);
+      },
+      onMouseLeave: () => {
+        setActiveNodeId(null);
+        setActiveLaneId(null);
+      },
+      onFocus: () => {
+        setActiveNodeId(nodeId);
+        setActiveLaneId(laneId);
+      },
+      onBlur: () => {
+        setActiveNodeId(null);
+        setActiveLaneId(null);
+      },
+      onClick: () => {
+        if (pinnedNodeId === nodeId) {
+          setPinnedNodeId(null);
+          setPinnedLaneId(null);
+        } else {
+          setPinnedNodeId(nodeId);
+          setPinnedLaneId(laneId);
+        }
+        if (selectedSlot) {
+          onSelectSlot(null);
+        }
+      },
+    };
+  }
 
   const slotCount = Math.max(accounts.length, 1);
   const svgHeight = slotCount * ROW_PITCH - ROW_GAP;
@@ -268,7 +351,7 @@ export function TidalPipelineDiagram({
   return (
     <section
       aria-labelledby="pipeline-visualizer-heading"
-      className="noir-panel rounded-2xl border border-[var(--border-hairline)] p-5 sm:p-6"
+      className="card p-5 sm:p-6"
     >
       <div className="flex flex-col gap-3 border-b border-[var(--border-hairline)] pb-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -283,13 +366,13 @@ export function TidalPipelineDiagram({
               {data?.system.region ?? "sin1"}
             </span>
             <span className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-muted)]">
-              3 Isolated Lanes
+              1 Unified Manifest
             </span>
           </div>
           <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            Three clearly separated BitChord routes resolve metadata at Vercel
-            Edge and stream audio directly from each upstream CDN with 0-byte
-            proxy.
+            A single unified BitChord manifest queries Tidal, NetEase Non-VIP,
+            and Internet Archive in parallel and streams audio directly from
+            each upstream CDN with 0-byte proxy.
           </p>
         </div>
 
@@ -310,7 +393,12 @@ export function TidalPipelineDiagram({
       </div>
 
       {/* Lane 1 (Primary): BitChord -> Tidal Account Pool -> Tidal Direct CDN */}
-      <div className="mt-5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-page)]/45 p-4 sm:p-5">
+      <div
+        className="mt-5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-page)]/45 p-4 transition-opacity duration-150 ease-out sm:p-5"
+        style={{
+          opacity: effectiveLaneId && effectiveLaneId !== "lane-1" ? 0.35 : 1,
+        }}
+      >
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--text-primary)]">
@@ -358,10 +446,21 @@ export function TidalPipelineDiagram({
               </p>
             </div>
 
-            <HorizontalConnector active={hasHealthy} offline={isOffline} />
+            <HorizontalConnector
+              status={lane1ConnectorStatus}
+              highlighted={effectiveLaneId === "lane-1"}
+            />
 
             {/* Node 2: Vercel Edge */}
-            <div className="w-[138px] shrink-0 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3 xl:w-[150px]">
+            <div
+              {...getNodeProps("vercel-edge", "lane-1")}
+              role="button"
+              className={`w-[138px] shrink-0 cursor-pointer rounded-xl border p-3 transition-all duration-150 ease-out focus:outline-none focus:ring-2 focus:ring-sky-400/50 xl:w-[150px] ${
+                effectiveNodeId === "vercel-edge"
+                  ? "pipeline-node-active border-[var(--border-strong)] bg-[var(--bg-surface)] ring-1 ring-sky-400/30"
+                  : "border-[var(--border-hairline)] bg-[var(--bg-subtle)] hover:border-[var(--border-strong)]"
+              }`}
+            >
               <div className="flex items-center gap-2 text-[var(--text-primary)]">
                 <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
                   <IconServer className="h-3.5 w-3.5 text-sky-400" />
@@ -375,7 +474,10 @@ export function TidalPipelineDiagram({
               </p>
             </div>
 
-            <HorizontalConnector active={hasHealthy} offline={isOffline} />
+            <HorizontalConnector
+              status={lane1ConnectorStatus}
+              highlighted={effectiveLaneId === "lane-1"}
+            />
 
             {/* Node 3: Tidal Account Pool Fan-Out / Fan-In */}
             <div className="flex min-w-0 flex-1 items-center">
@@ -413,24 +515,49 @@ export function TidalPipelineDiagram({
                   accounts.map((account, idx) => {
                     const targetY = idx * ROW_PITCH + ROW_HEIGHT / 2;
                     const meta = getAccountStatusMeta(account.status);
+                    const isSlotHighlighted = inspectedSlotName === account.slot;
+                    const isSlotDimmed =
+                      Boolean(inspectedSlotName) && !isSlotHighlighted;
                     const pathD = `M 0 ${centerY} C 24 ${centerY}, 24 ${targetY}, 48 ${targetY}`;
+                    const flowClass = meta.isActive
+                      ? "animate-pipeline-flow pipeline-flow-active"
+                      : meta.isWarning
+                        ? "animate-pipeline-flow-degraded"
+                        : "";
                     return (
-                      <g key={account.slot}>
+                      <g
+                        key={account.slot}
+                        className="transition-opacity duration-150 ease-out"
+                        style={{ opacity: isSlotDimmed ? 0.35 : 1 }}
+                      >
                         <path
                           d={pathD}
                           fill="none"
-                          stroke={meta.strokeColor}
-                          strokeWidth={meta.isActive ? 2 : 1.5}
-                          strokeOpacity={meta.isActive ? 0.22 : 0.12}
+                          stroke="var(--border-hairline)"
+                          strokeWidth={1.5}
                         />
                         <path
                           d={pathD}
                           fill="none"
                           stroke={meta.strokeColor}
-                          strokeWidth={meta.isActive ? 2 : 1.5}
-                          strokeDasharray={meta.isActive ? "6 6" : "4 4"}
-                          strokeOpacity={meta.isActive ? 0.92 : 0.48}
-                          className={meta.isActive ? "animate-pipeline-flow" : ""}
+                          strokeWidth={
+                            isSlotHighlighted
+                              ? 2.75
+                              : meta.isActive
+                                ? 2
+                                : 1.5
+                          }
+                          strokeDasharray={
+                            meta.isActive
+                              ? "6 6"
+                              : meta.isWarning
+                                ? "4 8"
+                                : "3 6"
+                          }
+                          strokeOpacity={
+                            meta.isActive ? 0.92 : meta.isWarning ? 0.48 : 0.35
+                          }
+                          className={flowClass}
                         />
                       </g>
                     );
@@ -457,24 +584,44 @@ export function TidalPipelineDiagram({
                     const meta = getAccountStatusMeta(account.status);
                     const isPrimary = idx === activeSlotIndex;
                     const isInspected = inspectedSlotName === account.slot;
+                    const isSlotDimmed =
+                      Boolean(inspectedSlotName) && !isInspected;
+                    const slotNodeId = `slot:${account.slot}`;
                     return (
                       <button
                         key={account.slot}
                         type="button"
-                        onMouseEnter={() => setHoveredSlot(account.slot)}
-                        onMouseLeave={() => setHoveredSlot(null)}
-                        onFocus={() => setHoveredSlot(account.slot)}
-                        onBlur={() => setHoveredSlot(null)}
-                        onClick={() =>
-                          onSelectSlot(
-                            selectedSlot === account.slot ? null : account.slot
-                          )
-                        }
-                        style={{ height: `${ROW_HEIGHT}px` }}
+                        onMouseEnter={() => {
+                          setActiveNodeId(slotNodeId);
+                          setActiveLaneId("lane-1");
+                        }}
+                        onMouseLeave={() => {
+                          setActiveNodeId(null);
+                          setActiveLaneId(null);
+                        }}
+                        onFocus={() => {
+                          setActiveNodeId(slotNodeId);
+                          setActiveLaneId("lane-1");
+                        }}
+                        onBlur={() => {
+                          setActiveNodeId(null);
+                          setActiveLaneId(null);
+                        }}
+                        onClick={() => {
+                          const next =
+                            selectedSlot === account.slot ? null : account.slot;
+                          onSelectSlot(next);
+                          setPinnedNodeId(next ? slotNodeId : null);
+                          setPinnedLaneId(next ? "lane-1" : null);
+                        }}
+                        style={{
+                          height: `${ROW_HEIGHT}px`,
+                          opacity: isSlotDimmed ? 0.35 : undefined,
+                        }}
                         aria-pressed={selectedSlot === account.slot}
-                        className={`flex w-full flex-col justify-center rounded-xl border px-3 py-2 text-left transition-all ${
+                        className={`flex w-full flex-col justify-center rounded-xl border px-3 py-2 text-left transition-all duration-150 ease-out focus:outline-none focus:ring-2 focus:ring-emerald-400/50 ${
                           isInspected
-                            ? "border-[var(--border-strong)] bg-[var(--bg-surface)] ring-1 ring-white/10"
+                            ? "pipeline-node-active border-[var(--border-strong)] bg-[var(--bg-surface)] ring-1 ring-emerald-400/30"
                             : meta.isActive
                               ? "border-[var(--border-hairline)] bg-[var(--bg-subtle)] hover:border-[var(--border-strong)]"
                               : "border-[var(--border-hairline)] bg-[var(--bg-subtle)]/70 opacity-75 hover:opacity-100"
@@ -543,24 +690,49 @@ export function TidalPipelineDiagram({
                   accounts.map((account, idx) => {
                     const sourceY = idx * ROW_PITCH + ROW_HEIGHT / 2;
                     const meta = getAccountStatusMeta(account.status);
+                    const isSlotHighlighted = inspectedSlotName === account.slot;
+                    const isSlotDimmed =
+                      Boolean(inspectedSlotName) && !isSlotHighlighted;
                     const pathD = `M 0 ${sourceY} C 24 ${sourceY}, 24 ${centerY}, 48 ${centerY}`;
+                    const flowClass = meta.isActive
+                      ? "animate-pipeline-flow pipeline-flow-active"
+                      : meta.isWarning
+                        ? "animate-pipeline-flow-degraded"
+                        : "";
                     return (
-                      <g key={account.slot}>
+                      <g
+                        key={account.slot}
+                        className="transition-opacity duration-150 ease-out"
+                        style={{ opacity: isSlotDimmed ? 0.35 : 1 }}
+                      >
                         <path
                           d={pathD}
                           fill="none"
-                          stroke={meta.strokeColor}
-                          strokeWidth={meta.isActive ? 2 : 1.5}
-                          strokeOpacity={meta.isActive ? 0.22 : 0.12}
+                          stroke="var(--border-hairline)"
+                          strokeWidth={1.5}
                         />
                         <path
                           d={pathD}
                           fill="none"
                           stroke={meta.strokeColor}
-                          strokeWidth={meta.isActive ? 2 : 1.5}
-                          strokeDasharray={meta.isActive ? "6 6" : "4 4"}
-                          strokeOpacity={meta.isActive ? 0.92 : 0.48}
-                          className={meta.isActive ? "animate-pipeline-flow" : ""}
+                          strokeWidth={
+                            isSlotHighlighted
+                              ? 2.75
+                              : meta.isActive
+                                ? 2
+                                : 1.5
+                          }
+                          strokeDasharray={
+                            meta.isActive
+                              ? "6 6"
+                              : meta.isWarning
+                                ? "4 8"
+                                : "3 6"
+                          }
+                          strokeOpacity={
+                            meta.isActive ? 0.92 : meta.isWarning ? 0.48 : 0.35
+                          }
+                          className={flowClass}
                         />
                       </g>
                     );
@@ -570,7 +742,15 @@ export function TidalPipelineDiagram({
             </div>
 
             {/* Node 4: Tidal Direct CDN */}
-            <div className="w-[136px] shrink-0 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] p-3 xl:w-[150px]">
+            <div
+              {...getNodeProps("direct-cdn", "lane-1")}
+              role="button"
+              className={`w-[136px] shrink-0 cursor-pointer rounded-xl border p-3 transition-all duration-150 ease-out focus:outline-none focus:ring-2 focus:ring-emerald-400/50 xl:w-[150px] ${
+                effectiveNodeId === "direct-cdn"
+                  ? "pipeline-node-active border-[var(--border-strong)] bg-[var(--bg-surface)] ring-1 ring-emerald-400/30"
+                  : "border-[var(--border-strong)] bg-[var(--bg-subtle)] hover:border-[var(--border-strong)]"
+              }`}
+            >
               <div className="flex items-center gap-2 text-[var(--text-primary)]">
                 <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
                   <IconZap className="h-3.5 w-3.5 text-emerald-400" />
@@ -596,23 +776,40 @@ export function TidalPipelineDiagram({
               <path
                 d="M 800 0 L 800 22 Q 800 30 792 30 L 8 30 Q 0 30 0 22 L 0 4"
                 fill="none"
-                stroke={hasHealthy ? "#34d399" : "#71717a"}
-                strokeOpacity={hasHealthy ? 0.22 : 0.25}
-                strokeWidth="2"
+                stroke="var(--border-hairline)"
+                strokeWidth="1.5"
               />
               <path
                 d="M 800 0 L 800 22 Q 800 30 792 30 L 8 30 Q 0 30 0 22 L 0 4"
                 fill="none"
-                stroke={hasHealthy ? "#34d399" : "#71717a"}
-                strokeWidth="2"
-                strokeDasharray="6 6"
-                strokeOpacity={hasHealthy ? 0.9 : 0.45}
-                className={hasHealthy ? "animate-pipeline-flow-reverse" : ""}
+                stroke={
+                  hasHealthy
+                    ? "var(--status-ok)"
+                    : isOffline
+                      ? "var(--status-err)"
+                      : "var(--status-warn)"
+                }
+                strokeWidth={effectiveNodeId === "direct-cdn" ? 2.5 : 2}
+                strokeDasharray={hasHealthy ? "6 6" : isOffline ? "3 6" : "4 8"}
+                strokeOpacity={hasHealthy ? 0.9 : isOffline ? 0.35 : 0.65}
+                className={
+                  hasHealthy
+                    ? "animate-pipeline-flow-reverse pipeline-flow-active"
+                    : isOffline
+                      ? ""
+                      : "animate-pipeline-flow-degraded"
+                }
               />
               <path
                 d="M -5 10 L 0 2 L 5 10"
                 fill="none"
-                stroke={hasHealthy ? "#34d399" : "#71717a"}
+                stroke={
+                  hasHealthy
+                    ? "var(--status-ok)"
+                    : isOffline
+                      ? "var(--status-err)"
+                      : "var(--status-warn)"
+                }
                 strokeWidth="2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -622,7 +819,7 @@ export function TidalPipelineDiagram({
             <div className="pointer-events-none absolute inset-x-0 top-[18px] flex justify-center">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--status-ok-border)] bg-[var(--bg-page)] px-3 py-1 font-mono text-[11px] font-medium text-[var(--status-ok-text)] shadow-sm">
                 <IconZap className="h-3 w-3" />
-                <span>Direct Stream (0 Byte Vercel Proxy)</span>
+                <span>Direct CDN (0B Proxy)</span>
               </span>
             </div>
           </div>
@@ -645,7 +842,10 @@ export function TidalPipelineDiagram({
               </div>
             </div>
 
-            <VerticalConnector active={hasHealthy} offline={isOffline} />
+            <VerticalConnector
+              status={lane1ConnectorStatus}
+              highlighted={effectiveLaneId === "lane-1"}
+            />
 
             {/* Mobile Tidal Account Pool Branches */}
             <div className="space-y-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-page)]/60 p-3">
@@ -716,7 +916,10 @@ export function TidalPipelineDiagram({
               )}
             </div>
 
-            <VerticalConnector active={hasHealthy} offline={isOffline} />
+            <VerticalConnector
+              status={lane1ConnectorStatus}
+              highlighted={effectiveLaneId === "lane-1"}
+            />
 
             <div className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] p-3.5">
               <div className="flex items-center justify-between gap-2">
@@ -734,60 +937,26 @@ export function TidalPipelineDiagram({
           </div>
         </div>
 
-        {/* Live Mono Slot Inspect Readout */}
-        <div className="mt-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-4 py-3">
-          {inspectedAccount ? (
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <span className="font-mono text-xs font-semibold text-[var(--text-primary)]">
-                  {inspectedAccount.slot}
-                </span>
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium ${
-                    getAccountStatusMeta(inspectedAccount.status).badgeClass
-                  }`}
-                >
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      getAccountStatusMeta(inspectedAccount.status).dotClass
-                    }`}
-                  />
-                  {getAccountStatusMeta(inspectedAccount.status).label}
-                </span>
-                <span className="inline-flex items-center gap-1 font-mono text-xs text-[var(--text-secondary)]">
-                  <IconGlobe className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-                  {inspectedAccount.countryCode}
-                </span>
-                <span className="font-mono text-xs tabular-nums text-[var(--text-secondary)]">
-                  {formatLatency(inspectedAccount.latencyMs)}
-                </span>
-                <span className="font-mono text-xs text-[var(--text-muted)]">
-                  {formatQualityTier(inspectedAccount.tier)}
-                </span>
-              </div>
-              <span className="truncate font-mono text-xs text-[var(--text-muted)]">
-                {inspectedAccount.detail}
-              </span>
-            </div>
-          ) : (
-            <div className="flex items-center justify-between font-mono text-xs text-[var(--text-muted)]">
-              <span>
-                {loading
-                  ? "Inspecting Tidal account pool..."
-                  : "No active pool slots available to inspect."}
-              </span>
-              <span>Hover or select any Pool slot</span>
-            </div>
-          )}
-        </div>
       </div>
 
       {/* Dedicated Lanes 2 & 3 (Isolated, Zero Upstream Fallback) */}
       <div className="mt-4 space-y-4">
-        {dedicatedLanes.map((lane) => (
+        {dedicatedLanes.map((lane) => {
+          const laneKey = lane.id === "netease" ? "lane-2" : "lane-3";
+          const laneStatus: DedicatedRouteHealthStatus = lane.meta.active
+            ? "healthy"
+            : lane.meta.offline
+              ? "offline"
+              : "degraded";
+          const isLaneDimmed =
+            Boolean(effectiveLaneId) && effectiveLaneId !== laneKey;
+          const isLaneHighlighted = effectiveLaneId === laneKey;
+
+          return (
           <div
             key={lane.id}
-            className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-page)]/45 p-4 sm:p-5"
+            className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-page)]/45 p-4 transition-opacity duration-150 ease-out sm:p-5"
+            style={{ opacity: isLaneDimmed ? 0.35 : 1 }}
           >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
               <div className="flex flex-wrap items-center gap-2">
@@ -837,11 +1006,19 @@ export function TidalPipelineDiagram({
               </div>
 
               <HorizontalConnector
-                active={lane.meta.active}
-                offline={lane.meta.offline}
+                status={laneStatus}
+                highlighted={isLaneHighlighted}
               />
 
-              <div className="min-w-0 flex-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3">
+              <div
+                {...getNodeProps(lane.id, laneKey)}
+                role="button"
+                className={`min-w-0 flex-1 cursor-pointer rounded-xl border p-3 transition-all duration-150 ease-out focus:outline-none focus:ring-2 focus:ring-emerald-400/50 ${
+                  effectiveNodeId === lane.id
+                    ? "pipeline-node-active border-[var(--border-strong)] bg-[var(--bg-surface)] ring-1 ring-emerald-400/30"
+                    : "border-[var(--border-hairline)] bg-[var(--bg-subtle)] hover:border-[var(--border-strong)]"
+                }`}
+              >
                 <div className="flex items-center gap-2 text-[var(--text-primary)]">
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
                     {lane.providerIcon}
@@ -856,8 +1033,8 @@ export function TidalPipelineDiagram({
               </div>
 
               <HorizontalConnector
-                active={lane.meta.active}
-                offline={lane.meta.offline}
+                status={laneStatus}
+                highlighted={isLaneHighlighted}
               />
 
               <div className="min-w-0 flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] p-3">
@@ -890,11 +1067,19 @@ export function TidalPipelineDiagram({
               </div>
 
               <VerticalConnector
-                active={lane.meta.active}
-                offline={lane.meta.offline}
+                status={laneStatus}
+                highlighted={isLaneHighlighted}
               />
 
-              <div className="flex items-center justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3">
+              <div
+                {...getNodeProps(lane.id, laneKey)}
+                role="button"
+                className={`flex cursor-pointer items-center justify-between rounded-xl border p-3 transition-all duration-150 ease-out focus:outline-none focus:ring-2 focus:ring-emerald-400/50 ${
+                  effectiveNodeId === lane.id
+                    ? "pipeline-node-active border-[var(--border-strong)] bg-[var(--bg-surface)]"
+                    : "border-[var(--border-hairline)] bg-[var(--bg-subtle)]"
+                }`}
+              >
                 <div className="flex items-center gap-2">
                   {lane.providerIcon}
                   <span className="text-xs font-semibold text-[var(--text-primary)]">
@@ -907,8 +1092,8 @@ export function TidalPipelineDiagram({
               </div>
 
               <VerticalConnector
-                active={lane.meta.active}
-                offline={lane.meta.offline}
+                status={laneStatus}
+                highlighted={isLaneHighlighted}
               />
 
               <div className="flex items-center justify-between rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] p-3">
@@ -931,7 +1116,154 @@ export function TidalPipelineDiagram({
               </span>
             </div>
           </div>
-        ))}
+          );
+        })}
+      </div>
+
+      {/* Docked Status Inspector */}
+      <div
+        aria-live="polite"
+        className="mt-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-4 py-3"
+      >
+        {inspectedAccount ? (
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="font-mono text-xs font-semibold text-[var(--text-primary)]">
+                {inspectedAccount.slot}
+              </span>
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium ${
+                  getAccountStatusMeta(inspectedAccount.status).badgeClass
+                }`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    getAccountStatusMeta(inspectedAccount.status).dotClass
+                  }`}
+                />
+                {getAccountStatusMeta(inspectedAccount.status).label}
+              </span>
+              <span className="inline-flex items-center gap-1 font-mono text-xs text-[var(--text-secondary)]">
+                <IconGlobe className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                {inspectedAccount.countryCode}
+              </span>
+              <span className="font-mono text-xs text-[var(--text-muted)]">
+                {formatQualityTier(inspectedAccount.tier)}
+              </span>
+              <span className="font-mono text-xs tabular-nums text-[var(--text-secondary)]">
+                {formatLatency(inspectedAccount.latencyMs)}
+              </span>
+            </div>
+            <span className="truncate font-mono text-xs text-[var(--text-muted)]">
+              {inspectedAccount.detail}
+            </span>
+          </div>
+        ) : effectiveNodeId === "netease" ? (
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="font-mono text-xs font-semibold text-[var(--text-primary)]">
+                NetEase Non-VIP
+              </span>
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium ${neteaseMeta.badgeClass}`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${neteaseMeta.dotClass}`}
+                />
+                {neteaseMeta.label}
+              </span>
+              <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-page)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
+                {neteaseRoute?.mode === "custom-api" ? "Custom API" : "Direct"}
+              </span>
+              <span className="font-mono text-xs text-[var(--text-muted)]">
+                Non-VIP Only
+              </span>
+              <span className="font-mono text-xs tabular-nums text-[var(--text-secondary)]">
+                {formatLatency(neteaseRoute?.latencyMs)}
+              </span>
+            </div>
+            <span className="truncate font-mono text-xs text-[var(--text-muted)]">
+              {neteaseRoute?.detail ?? "Dedicated NetEase probe"}
+            </span>
+          </div>
+        ) : effectiveNodeId === "archive" ? (
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="font-mono text-xs font-semibold text-[var(--text-primary)]">
+                Internet Archive
+              </span>
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium ${archiveMeta.badgeClass}`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${archiveMeta.dotClass}`}
+                />
+                {archiveMeta.label}
+              </span>
+              <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-page)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
+                archive.org Audio
+              </span>
+              <span className="font-mono text-xs text-[var(--text-muted)]">
+                Zero-Proxy
+              </span>
+              <span className="font-mono text-xs tabular-nums text-[var(--text-secondary)]">
+                {formatLatency(archiveRoute?.latencyMs)}
+              </span>
+            </div>
+            <span className="truncate font-mono text-xs text-[var(--text-muted)]">
+              {archiveRoute?.detail ?? "Dedicated Archive probe"}
+            </span>
+          </div>
+        ) : effectiveNodeId === "vercel-edge" ? (
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="font-mono text-xs font-semibold text-[var(--text-primary)]">
+                Vercel Edge ({data?.system.region ?? "sin1"})
+              </span>
+              <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-page)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
+                {operationalLanesCount}/3 Lanes Operational
+              </span>
+            </div>
+            <span className="font-mono text-xs tabular-nums text-[var(--text-muted)]">
+              checkedAt: {data?.system.checkedAt ?? "—"}
+            </span>
+          </div>
+        ) : effectiveNodeId === "direct-cdn" ? (
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="font-mono text-xs font-semibold text-[var(--text-primary)]">
+                Tidal Direct CDN
+              </span>
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium ${tidalLaneMeta.badgeClass}`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${tidalLaneMeta.dotClass}`}
+                />
+                {tidalLaneMeta.label}
+              </span>
+              <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-page)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
+                Direct CDN (0B Proxy)
+              </span>
+              <span className="font-mono text-xs tabular-nums text-[var(--text-secondary)]">
+                {formatLatency(data?.summary.avgLatencyMs)}
+              </span>
+            </div>
+            <span className="font-mono text-xs text-[var(--text-muted)]">
+              FLAC / Hi-Res direct stream
+            </span>
+          </div>
+        ) : (
+          <div className="flex items-center justify-between font-mono text-xs text-[var(--text-muted)]">
+            <span>
+              Arahkan kursor atau ketuk node untuk melihat detail latensi dan
+              status jalur
+            </span>
+            <span className="hidden shrink-0 sm:inline">
+              {operationalLanesCount}/3 Lanes Operational
+            </span>
+          </div>
+        )}
       </div>
     </section>
   );

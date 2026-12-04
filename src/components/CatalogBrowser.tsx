@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useCallback, useState, type FormEvent } from "react";
 import type { ActivePlayback } from "./AudioPlayerBar";
 import { downloadTrackDirect, type DownloadProgress } from "./flac-tags";
+import { encodeUnifiedTrackId } from "@/lib/unified-bitchord";
 import {
   IconAlertCircle,
   IconArchive,
@@ -30,8 +31,6 @@ type SearchType = "tracks" | "albums";
 interface CatalogBrowserProps {
   adminPassword: string;
   streamBaseUrl: string | null;
-  neteaseStreamBaseUrl: string | null;
-  archiveStreamBaseUrl: string | null;
   activeTrackId: string | null;
   onPlayStream: (playback: ActivePlayback) => void;
 }
@@ -87,8 +86,6 @@ function formatQualityBadge(track: NormalizedTrack): string {
 export function CatalogBrowser({
   adminPassword,
   streamBaseUrl,
-  neteaseStreamBaseUrl,
-  archiveStreamBaseUrl,
   activeTrackId,
   onPlayStream,
 }: CatalogBrowserProps) {
@@ -179,14 +176,7 @@ export function CatalogBrowser({
 
   const handlePlayTrack = useCallback(
     async (track: NormalizedTrack) => {
-      const targetStreamBaseUrl =
-        resultsSource === "netease"
-          ? neteaseStreamBaseUrl
-          : resultsSource === "archive"
-            ? archiveStreamBaseUrl
-            : streamBaseUrl;
-
-      if (!targetStreamBaseUrl) {
+      if (!streamBaseUrl) {
         setActionError(
           "Private stream endpoint is still loading. Refresh the admin manifest card above."
         );
@@ -196,12 +186,13 @@ export function CatalogBrowser({
       setLoadingPlayId(track.id);
       setActionError(null);
       try {
+        const unifiedId = encodeUnifiedTrackId(resultsSource, track.id);
         const streamQuery =
           resultsSource === "tidal"
             ? `?quality=${encodeURIComponent(quality)}&atmos=off`
             : "";
         const res = await fetch(
-          `${targetStreamBaseUrl}/${encodeURIComponent(track.id)}${streamQuery}`,
+          `${streamBaseUrl}/${encodeURIComponent(unifiedId)}${streamQuery}`,
           { cache: "no-store" }
         );
         const data = (await res.json().catch(() => ({}))) as AddonStream &
@@ -226,14 +217,7 @@ export function CatalogBrowser({
         setLoadingPlayId(null);
       }
     },
-    [
-      archiveStreamBaseUrl,
-      neteaseStreamBaseUrl,
-      onPlayStream,
-      quality,
-      resultsSource,
-      streamBaseUrl,
-    ]
+    [onPlayStream, quality, resultsSource, streamBaseUrl]
   );
 
   const handleDownloadTrack = useCallback(
@@ -486,7 +470,7 @@ export function CatalogBrowser({
   return (
     <section
       aria-labelledby="catalog-panel-heading"
-      className="noir-panel rounded-2xl border border-[var(--border-hairline)] p-5 sm:p-6"
+      className="card p-5 sm:p-6"
     >
       <div className="border-b border-[var(--border-hairline)] pb-4">
         <h2

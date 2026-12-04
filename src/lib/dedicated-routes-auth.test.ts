@@ -56,21 +56,23 @@ test("isValidManifestToken enforces fail-closed timingSafeEqual against ADMIN_MA
   }
 });
 
-test("all dedicated NetEase and Archive BitChord routes enforce isValidManifestToken and 403 guard", () => {
+test("single unified BitChord manifest routes enforce isValidManifestToken and 403 guard", () => {
   const routeFiles = [
-    "src/app/u/[token]/netease/manifest.json/route.ts",
-    "src/app/u/[token]/netease/search/route.ts",
-    "src/app/u/[token]/netease/stream/[id]/route.ts",
-    "src/app/u/[token]/archive/manifest.json/route.ts",
-    "src/app/u/[token]/archive/search/route.ts",
-    "src/app/u/[token]/archive/stream/[id]/route.ts",
+    "src/app/u/[token]/manifest.json/route.ts",
+    "src/app/u/[token]/search/route.ts",
+    "src/app/u/[token]/stream/[id]/route.ts",
+    "src/app/u/[token]/dash/[id]/route.ts",
   ];
 
   for (const relPath of routeFiles) {
     const fullPath = path.join(REPO_ROOT, relPath);
-    assert.ok(fs.existsSync(fullPath), `Missing dedicated route: ${relPath}`);
+    assert.ok(fs.existsSync(fullPath), `Missing unified route: ${relPath}`);
     const source = fs.readFileSync(fullPath, "utf8");
-    assert.match(source, /isValidManifestToken\(/, `${relPath} must call isValidManifestToken`);
+    assert.match(
+      source,
+      /isValidManifestToken\(/,
+      `${relPath} must call isValidManifestToken`
+    );
     assert.match(
       source,
       /privateAddonForbiddenResponse\(/,
@@ -83,36 +85,43 @@ test("all dedicated NetEase and Archive BitChord routes enforce isValidManifestT
     );
   }
 
-  const neteaseManifest = fs.readFileSync(
-    path.join(REPO_ROOT, "src/app/u/[token]/netease/manifest.json/route.ts"),
-    "utf8"
-  );
-  assert.match(neteaseManifest, /tech\.mendut\.bassnyamendutmendut\.netease/);
-  assert.match(neteaseManifest, /bassnyamendutmendut \(NetEase\)/);
-  assert.match(neteaseManifest, /version:\s*"5\.5\.0"/);
-
-  const archiveManifest = fs.readFileSync(
-    path.join(REPO_ROOT, "src/app/u/[token]/archive/manifest.json/route.ts"),
-    "utf8"
-  );
-  assert.match(archiveManifest, /tech\.mendut\.bassnyamendutmendut\.archive/);
-  assert.match(archiveManifest, /bassnyamendutmendut \(Archive\)/);
-  assert.match(archiveManifest, /version:\s*"5\.5\.0"/);
-});
-
-test("existing Tidal BitChord routes remain 100% isolated from NetEase and Archive", () => {
-  const tidalRoutes = [
-    "src/app/u/[token]/manifest.json/route.ts",
-    "src/app/u/[token]/search/route.ts",
-    "src/app/u/[token]/stream/[id]/route.ts",
-    "src/app/u/[token]/dash/[id]/route.ts",
+  const removedSeparateRoutes = [
+    "src/app/u/[token]/netease/manifest.json/route.ts",
+    "src/app/u/[token]/archive/manifest.json/route.ts",
   ];
-
-  for (const relPath of tidalRoutes) {
-    const source = fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
-    assert.ok(
-      !/netease|archive|providers\//i.test(source),
-      `${relPath} must stay 100% isolated from NetEase and Archive`
+  for (const relPath of removedSeparateRoutes) {
+    assert.equal(
+      fs.existsSync(path.join(REPO_ROOT, relPath)),
+      false,
+      `Separate manifest route should be removed: ${relPath}`
     );
   }
+
+  const unifiedManifest = fs.readFileSync(
+    path.join(REPO_ROOT, "src/app/u/[token]/manifest.json/route.ts"),
+    "utf8"
+  );
+  assert.match(unifiedManifest, /tech\.mendut\.bassnyamendutmendut/);
+  assert.match(unifiedManifest, /name:\s*"bassnyamendutmendut"/);
+  assert.match(unifiedManifest, /version:\s*"5\.5\.0"/);
+});
+
+test("unified BitChord search and stream routes integrate Tidal, NetEase, and Archive", () => {
+  const searchSource = fs.readFileSync(
+    path.join(REPO_ROOT, "src/app/u/[token]/search/route.ts"),
+    "utf8"
+  );
+  assert.match(searchSource, /searchTracks/);
+  assert.match(searchSource, /searchNetEaseBitChordTracks/);
+  assert.match(searchSource, /searchArchiveBitChordTracks/);
+  assert.match(searchSource, /mergeUnifiedSearchTracks/);
+
+  const streamSource = fs.readFileSync(
+    path.join(REPO_ROOT, "src/app/u/[token]/stream/[id]/route.ts"),
+    "utf8"
+  );
+  assert.match(streamSource, /parseUnifiedTrackId/);
+  assert.match(streamSource, /resolveNetEaseStream/);
+  assert.match(streamSource, /resolveArchiveStream/);
+  assert.match(streamSource, /resolveStream/);
 });

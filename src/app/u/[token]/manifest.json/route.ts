@@ -46,7 +46,8 @@ export async function GET(
     id: "tech.mendut.bassnyamendutmendut",
     name: "bassnyamendutmendut",
     version: "5.5.0",
-    description: "Zero-proxy Tidal Hi-Res & Lossless BitChord addon",
+    description:
+      "Zero-proxy unified Tidal, NetEase Non-VIP & Internet Archive BitChord addon",
     origin: scopedOrigin,
     homepage: scopedOrigin,
     resources: ["search", "stream"],

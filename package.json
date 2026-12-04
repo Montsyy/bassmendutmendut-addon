@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint src",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/lib/providers/netease.test.ts src/lib/providers/archive.test.ts src/lib/dedicated-routes-auth.test.ts"
+    "test": "node --test src/lib/providers/netease.test.ts src/lib/providers/archive.test.ts src/lib/unified-bitchord.test.ts src/lib/dedicated-routes-auth.test.ts"
   },
   "dependencies": {
     "next": "^16.0.0",

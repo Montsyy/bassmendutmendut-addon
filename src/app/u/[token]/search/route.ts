@@ -10,7 +10,10 @@ import {
   privateAddonForbiddenHeadResponse,
   privateAddonForbiddenResponse,
 } from "@/lib/manifest-auth";
+import { searchArchiveBitChordTracks } from "@/lib/providers/archive";
+import { searchNetEaseBitChordTracks } from "@/lib/providers/netease";
 import { searchTracks, toBitChordSearchTrack } from "@/lib/tidal-client";
+import { mergeUnifiedSearchTracks } from "@/lib/unified-bitchord";
 
 export const runtime = "nodejs";
 
@@ -56,18 +59,40 @@ export async function GET(
     const artist = sp.get("artist")?.trim() || undefined;
     const limitParam = sp.get("limit");
     const parsedLimit = limitParam ? Number.parseInt(limitParam, 10) : 25;
-    const limit = Number.isFinite(parsedLimit) ? parsedLimit : 25;
+    const limit = Number.isFinite(parsedLimit)
+      ? Math.min(50, Math.max(1, parsedLimit))
+      : 25;
+    const perSourceLimit = Math.min(25, Math.max(5, Math.ceil(limit / 2)));
 
-    const tracks = await searchTracks({
-      query: q,
+    const [tidalResult, neteaseResult, archiveResult] = await Promise.allSettled([
+      searchTracks({
+        query: q,
+        limit: perSourceLimit,
+        title,
+        artist,
+      }).then((items) => items.map(toBitChordSearchTrack)),
+      searchNetEaseBitChordTracks({
+        query: q,
+        limit: perSourceLimit,
+        title,
+        artist,
+      }),
+      searchArchiveBitChordTracks({
+        query: q,
+        limit: perSourceLimit,
+      }),
+    ]);
+
+    const tracks = mergeUnifiedSearchTracks({
+      tidal: tidalResult,
+      netease: neteaseResult,
+      archive: archiveResult,
       limit,
-      title,
-      artist,
     });
 
     return jsonResponse(
       {
-        tracks: tracks.map(toBitChordSearchTrack),
+        tracks,
       },
       {
         status: 200,

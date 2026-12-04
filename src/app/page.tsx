@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { PublicHealthDashboard } from "@/components/PublicHealthDashboard";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { getSystemStatusMeta } from "@/components/health-utils";
 import { IconLock, IconShield } from "@/components/icons";
 import type { PublicStatusResponse } from "@/components/types";
@@ -77,10 +78,10 @@ export default function HomePage() {
   return (
     <div className="min-h-screen pb-16">
       {/* Sticky Minimalist Header */}
-      <header className="sticky top-0 z-30 border-b border-[var(--border-hairline)] bg-[var(--bg-page)]/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
+      <header className="sticky top-0 z-30 border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)]/85 backdrop-blur-md transition-colors duration-150">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-            <h1 className="truncate font-mono text-base font-semibold tracking-tight text-[var(--text-primary)] sm:text-lg">
+            <h1 className="truncate font-mono text-sm font-semibold tracking-tight text-[var(--text-primary)] sm:text-base">
               bassnyamendutmendut
             </h1>
             <span className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--text-secondary)]">
@@ -99,18 +100,19 @@ export default function HomePage() {
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[var(--text-secondary)]">
               <IconLock className="h-3 w-3 text-[var(--text-muted)]" />
-              <span>Private Addon</span>
+              <span>Private</span>
             </span>
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            <ThemeToggle />
             <Link
               href="/admin"
               aria-label="Admin Login"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--accent-solid)]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 text-xs font-medium text-[var(--text-primary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)]"
             >
               <IconShield className="h-3.5 w-3.5" />
-              <span>Admin Login</span>
+              <span>Admin</span>
             </Link>
           </div>
         </div>
