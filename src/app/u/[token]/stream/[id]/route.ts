@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import {
   CACHE_CONTROL,
+  errorResponse,
   handleRouteError,
   headResponse,
   jsonResponse,
@@ -15,9 +16,13 @@ import { getBaseUrl } from "@/lib/origin";
 import { resolveArchiveStream } from "@/lib/providers/archive";
 import { resolveNetEaseStream } from "@/lib/providers/netease";
 import { resolveStream } from "@/lib/tidal-client";
-import { parseUnifiedTrackId } from "@/lib/unified-bitchord";
+import {
+  parseUnifiedTrackId,
+  raceWithLatencyBudget,
+} from "@/lib/unified-bitchord";
 
 export const runtime = "nodejs";
+const STREAM_LATENCY_BUDGET_MS = 3_500;
 
 export async function OPTIONS() {
   return optionsResponse();
@@ -55,23 +60,40 @@ export async function GET(
 
     const parsed = parseUnifiedTrackId(id);
 
-    const stream =
+    const streamPromise =
       parsed.source === "netease"
-        ? await resolveNetEaseStream({ id: parsed.id, quality })
+        ? resolveNetEaseStream({ id: parsed.id, quality })
         : parsed.source === "archive"
-          ? await resolveArchiveStream({ id: parsed.id, quality })
-          : await resolveStream({
+          ? resolveArchiveStream({ id: parsed.id, quality })
+          : resolveStream({
               id: parsed.id,
               baseUrl: scopedBaseUrl,
               quality,
               atmos,
             });
 
+    const stream = await raceWithLatencyBudget(
+      streamPromise,
+      STREAM_LATENCY_BUDGET_MS,
+      "Stream resolution exceeded latency budget"
+    );
+
     return jsonResponse(stream, {
       status: 200,
       cacheControl: CACHE_CONTROL.stream,
     });
   } catch (err) {
+    const status =
+      typeof (err as { status?: unknown })?.status === "number"
+        ? (err as { status: number }).status
+        : 500;
+    if (status === 404 || status === 502 || status === 503 || status === 504) {
+      return errorResponse(
+        404,
+        "not_found",
+        "Track unavailable or upstream latency too high"
+      );
+    }
     return handleRouteError(err);
   }
 }

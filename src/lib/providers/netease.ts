@@ -1,5 +1,6 @@
 const NETEASE_PUBLIC_BASE = "https://music.163.com";
-const NETEASE_TIMEOUT_MS = 4_000;
+const NETEASE_TIMEOUT_MS = 2_500;
+const NETEASE_STREAM_BUDGET_MS = 3_000;
 const NETEASE_HEALTH_TIMEOUT_MS = 3_000;
 
 const NETEASE_DIRECT_HEADERS: Record<string, string> = {
@@ -761,8 +762,16 @@ export async function resolveNetEaseStream(
 ): Promise<NetEaseAddonStream> {
   const id = assertNetEaseTrackId(params.id);
   const levels = getQualityFallbackOrder(params.quality);
+  const startedAt = Date.now();
 
   for (const level of levels) {
+    if (Date.now() - startedAt >= NETEASE_STREAM_BUDGET_MS) {
+      throw new NetEaseProviderError(
+        "NetEase stream resolution exceeded latency budget",
+        404,
+        "not_found"
+      );
+    }
     const item = await fetchSongUrlForLevel(id, level, options);
     if (isPlayableNonVipStreamItem(item, params.expectedDurationMs)) {
       return buildStreamDescriptor(level, item);

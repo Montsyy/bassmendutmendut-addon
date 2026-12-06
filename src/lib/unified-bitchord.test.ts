@@ -64,6 +64,45 @@ test("mergeUnifiedSearchTracks interleaves all 3 sources with source prefixes an
   );
 });
 
+test("mergeUnifiedSearchTracks prioritizes HI_RES_LOSSLESS and LOSSLESS ahead of lossy tiers", () => {
+  const merged = unified.mergeUnifiedSearchTracks({
+    tidal: {
+      status: "fulfilled",
+      value: [
+        { id: "lossy-1", audioQuality: "HIGH" },
+        { id: "hires-1", audioQuality: "HI_RES_LOSSLESS" },
+      ],
+    },
+    netease: {
+      status: "fulfilled",
+      value: [{ id: "ne-lossless", audioQuality: "LOSSLESS" }],
+    },
+    archive: {
+      status: "fulfilled",
+      value: [{ id: "ia-lossy", audioQuality: "HIGH" }],
+    },
+    limit: 10,
+  });
+
+  assert.deepEqual(
+    merged.map((t) => t.id),
+    ["hires-1", "netease:ne-lossless", "lossy-1", "archive:ia-lossy"]
+  );
+});
+
+test("raceWithLatencyBudget rejects fast with status 504 when upstream exceeds budget", async () => {
+  await assert.rejects(
+    () =>
+      unified.raceWithLatencyBudget(
+        new Promise((resolve) => setTimeout(() => resolve("late"), 200)),
+        20,
+        "Timed out fast"
+      ),
+    (err: Error & { status?: number; code?: string }) =>
+      err.status === 504 && err.code === "upstream_timeout"
+  );
+});
+
 test("mergeUnifiedSearchTracks isolates failures so healthy sources still return results", () => {
   const merged = unified.mergeUnifiedSearchTracks({
     tidal: {

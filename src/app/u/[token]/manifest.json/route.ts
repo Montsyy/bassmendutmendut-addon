@@ -63,11 +63,11 @@ export async function GET(
         options: [
           {
             value: "max",
-            label: "Hi-Res & Dolby Atmos (24-bit / 192 kHz FLAC)",
+            label: "Hi-Res Lossless & Lossless (24-bit / 192 kHz FLAC)",
           },
           {
             value: "lossless",
-            label: "CD Lossless (16-bit / 44.1 kHz FLAC)",
+            label: "CD Lossless Only (16-bit / 44.1 kHz FLAC)",
           },
           {
             value: "high",

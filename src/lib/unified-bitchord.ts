@@ -40,7 +40,20 @@ export function parseUnifiedTrackId(rawParam: string): ParsedUnifiedTrackId {
   return { source: "tidal", id: decoded };
 }
 
-export function mergeUnifiedSearchTracks<T extends { id: string }>(options: {
+function getQualityPriorityRank(audioQuality?: string): number {
+  const normalized = (audioQuality ?? "").trim().toUpperCase();
+  if (normalized === "HI_RES_LOSSLESS" || normalized === "HIRES_LOSSLESS") {
+    return 0;
+  }
+  if (normalized === "LOSSLESS") {
+    return 1;
+  }
+  return 2;
+}
+
+export function mergeUnifiedSearchTracks<
+  T extends { id: string; audioQuality?: string },
+>(options: {
   tidal: PromiseSettledResult<T[]>;
   netease: PromiseSettledResult<T[]>;
   archive: PromiseSettledResult<T[]>;
@@ -91,5 +104,41 @@ export function mergeUnifiedSearchTracks<T extends { id: string }>(options: {
     }
   }
 
-  return merged;
+  // Prioritize Hi-Res Lossless (0) and Lossless (1) ahead of lossy tiers (2)
+  return merged
+    .map((track, idx) => ({
+      track,
+      idx,
+      rank: getQualityPriorityRank(track.audioQuality),
+    }))
+    .sort((a, b) => a.rank - b.rank || a.idx - b.idx)
+    .map((entry) => entry.track);
+}
+
+export async function raceWithLatencyBudget<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  timeoutMessage: string
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          const err = new Error(timeoutMessage) as Error & {
+            status: number;
+            code: string;
+          };
+          err.status = 504;
+          err.code = "upstream_timeout";
+          reject(err);
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  }
 }

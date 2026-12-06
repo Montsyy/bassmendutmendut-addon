@@ -1,5 +1,5 @@
 const ARCHIVE_BASE = "https://archive.org";
-const ARCHIVE_TIMEOUT_MS = 4_000;
+const ARCHIVE_TIMEOUT_MS = 2_500;
 const ARCHIVE_HEALTH_TIMEOUT_MS = 3_000;
 const ARCHIVE_USER_AGENT =
   "bassnyamendutmendut/5.5.0 (Zero-Proxy BitChord Audio Addon; https://archive.org)";

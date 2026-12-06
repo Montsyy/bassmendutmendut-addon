@@ -189,8 +189,8 @@ interface RawPlaybackInfo {
 }
 
 const TIDAL_QUALITY_PLANS: Record<Exclude<QualityTier, "DOLBY_ATMOS">, string[]> = {
-  HI_RES_LOSSLESS: ["HI_RES_LOSSLESS", "LOSSLESS", "HIGH"],
-  LOSSLESS: ["LOSSLESS", "HIGH"],
+  HI_RES_LOSSLESS: ["HI_RES_LOSSLESS", "LOSSLESS"],
+  LOSSLESS: ["LOSSLESS"],
   HIGH: ["HIGH", "LOW"],
   LOW: ["LOW"],
 };
@@ -245,7 +245,7 @@ export function normalizeQualityTier(
 }
 
 export function parseAtmosMode(raw?: string | null): AtmosMode {
-  if (!raw) return "auto";
+  if (!raw) return "off";
   const val = raw.trim().toLowerCase();
   if (
     val === "0" ||
@@ -255,6 +255,9 @@ export function parseAtmosMode(raw?: string | null): AtmosMode {
     val === "stereo"
   ) {
     return "off";
+  }
+  if (val === "auto") {
+    return "auto";
   }
   if (val === "1" || val === "true") {
     return "strict";

@@ -79,7 +79,8 @@ function getPoolGlobals(): TidalPoolGlobals {
 }
 
 const TOKEN_EXPIRY_BUFFER_MS = 120_000;
-const ACCOUNT_ATTEMPT_TIMEOUT_MS = 3_500;
+const ACCOUNT_ATTEMPT_TIMEOUT_MS = 2_500;
+const MAX_FAILOVER_BUDGET_MS = 3_500;
 const REDIS_TIMEOUT_MS = 1_200;
 const TIDAL_OAUTH_TOKEN_URL = "https://auth.tidal.com/v1/oauth2/token";
 
@@ -817,9 +818,21 @@ export async function withTidalFailover<T>(
   }
 
   const ordered = selectOrderedAccounts(accounts);
+  const startedAt = Date.now();
   let lastError: TidalPoolError | null = null;
 
   for (const account of ordered) {
+    if (Date.now() - startedAt >= MAX_FAILOVER_BUDGET_MS) {
+      throw (
+        lastError ??
+        new TidalPoolError(
+          `Tidal failover exceeded ${MAX_FAILOVER_BUDGET_MS}ms latency budget`,
+          504,
+          "upstream_timeout"
+        )
+      );
+    }
+
     const controller = new AbortController();
     const timer = setTimeout(
       () => controller.abort(),

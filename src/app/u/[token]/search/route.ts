@@ -1,10 +1,5 @@
 import { NextRequest } from "next/server";
-import {
-  handleRouteError,
-  headResponse,
-  jsonResponse,
-  optionsResponse,
-} from "@/lib/http";
+import { headResponse, jsonResponse, optionsResponse } from "@/lib/http";
 import {
   isValidManifestToken,
   privateAddonForbiddenHeadResponse,
@@ -13,9 +8,13 @@ import {
 import { searchArchiveBitChordTracks } from "@/lib/providers/archive";
 import { searchNetEaseBitChordTracks } from "@/lib/providers/netease";
 import { searchTracks, toBitChordSearchTrack } from "@/lib/tidal-client";
-import { mergeUnifiedSearchTracks } from "@/lib/unified-bitchord";
+import {
+  mergeUnifiedSearchTracks,
+  raceWithLatencyBudget,
+} from "@/lib/unified-bitchord";
 
 export const runtime = "nodejs";
+const SEARCH_LATENCY_BUDGET_MS = 2_800;
 
 export async function OPTIONS() {
   return optionsResponse();
@@ -65,22 +64,34 @@ export async function GET(
     const perSourceLimit = Math.min(25, Math.max(5, Math.ceil(limit / 2)));
 
     const [tidalResult, neteaseResult, archiveResult] = await Promise.allSettled([
-      searchTracks({
-        query: q,
-        limit: perSourceLimit,
-        title,
-        artist,
-      }).then((items) => items.map(toBitChordSearchTrack)),
-      searchNetEaseBitChordTracks({
-        query: q,
-        limit: perSourceLimit,
-        title,
-        artist,
-      }),
-      searchArchiveBitChordTracks({
-        query: q,
-        limit: perSourceLimit,
-      }),
+      raceWithLatencyBudget(
+        searchTracks({
+          query: q,
+          limit: perSourceLimit,
+          title,
+          artist,
+        }).then((items) => items.map(toBitChordSearchTrack)),
+        SEARCH_LATENCY_BUDGET_MS,
+        "Tidal search timed out"
+      ),
+      raceWithLatencyBudget(
+        searchNetEaseBitChordTracks({
+          query: q,
+          limit: perSourceLimit,
+          title,
+          artist,
+        }),
+        SEARCH_LATENCY_BUDGET_MS,
+        "NetEase search timed out"
+      ),
+      raceWithLatencyBudget(
+        searchArchiveBitChordTracks({
+          query: q,
+          limit: perSourceLimit,
+        }),
+        SEARCH_LATENCY_BUDGET_MS,
+        "Archive search timed out"
+      ),
     ]);
 
     const tracks = mergeUnifiedSearchTracks({
@@ -99,7 +110,11 @@ export async function GET(
         cacheControl: "no-store",
       }
     );
-  } catch (err) {
-    return handleRouteError(err);
+  } catch {
+    // Fail-fast: return empty results on high latency/upstream outage so BitChord rotates automatically
+    return jsonResponse(
+      { tracks: [] },
+      { status: 200, cacheControl: "no-store" }
+    );
   }
 }
