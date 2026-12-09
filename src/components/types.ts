@@ -205,3 +205,37 @@ export interface PublicStatusResponse {
   accounts: PublicAccountHealth[];
   dedicatedRoutes?: DedicatedRoutesHealth;
 }
+
+export interface PublicTrack {
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  coverUrl: string | null;
+  duration: number | null;
+  source: CatalogSource;
+  qualityLabel: string;
+  explicit?: boolean;
+}
+
+export interface PublicSearchResponse {
+  source: CatalogSource;
+  tracks: PublicTrack[];
+}
+
+export interface PublicStreamResponse {
+  id: string;
+  source: CatalogSource;
+  streamUrl: string;
+  qualityLabel: string;
+  codec: string;
+  mimeType: string;
+  expiresAt: string;
+}
+
+export interface QueueItem {
+  uid: string;
+  track: PublicTrack;
+  stream: PublicStreamResponse | null;
+  fallbackStage?: "none" | "high";
+}

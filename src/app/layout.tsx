@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Red_Hat_Text, Instrument_Sans, Source_Code_Pro } from "next/font/google";
+import { PlayerProvider } from "@/components/PlayerContext";
 import "./globals.css";
 
 const redHatText = Red_Hat_Text({
@@ -24,9 +25,9 @@ const sourceCodePro = Source_Code_Pro({
 });
 
 export const metadata: Metadata = {
-  title: "bassnyamendutmendut v5.7 - Multi-Lane Private BitChord Addon",
+  title: "bassnyamendutmendut v5.7 - Multi-Lane Web Player & Private BitChord Addon",
   description:
-    "Private admin-only multi-lane BitChord addon (Tidal, NetEase Non-VIP, Internet Archive) with read-only public health telemetry, multi-account round-robin failover, and zero-proxy direct CDN streaming.",
+    "Public multi-lane direct CDN web music player (Tidal, NetEase Non-VIP, Internet Archive) with read-only health telemetry and private admin-only BitChord addon workspace.",
 };
 
 export const viewport: Viewport = {
@@ -51,7 +52,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="bg-surface text-on-surface font-body antialiased min-h-screen">
-        {children}
+        <PlayerProvider>{children}</PlayerProvider>
       </body>
     </html>
   );

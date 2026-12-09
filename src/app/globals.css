@@ -305,10 +305,18 @@ html.dark,
   }
 
   button:not(:disabled),
+  select:not(:disabled),
+  input[type="range"]:not(:disabled),
   [role="tab"],
   a[href],
   label[for] {
     cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled,
+  input:disabled {
+    cursor: not-allowed;
   }
 
   code,

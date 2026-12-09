@@ -59,9 +59,16 @@ export default function AdminPage() {
         </div>
       </header>
 
-      <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-8 flex flex-col gap-8 pb-28">
+      <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-8 pb-44 sm:pb-32 flex flex-col gap-8">
         <AdminPanel />
       </main>
+
+      <footer className="border-t border-outline-variant bg-surface-container-lowest">
+        <div className="max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-2 font-mono text-mono-sm text-outline">
+          <span>bassnyamendutmendut v5.7</span>
+          <span>Private Admin Workspace</span>
+        </div>
+      </footer>
     </div>
   );
 }

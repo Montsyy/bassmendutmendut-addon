@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { PublicMusicExplorer } from "@/components/PublicMusicExplorer";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import {
   formatCheckedAt,
@@ -341,7 +342,7 @@ export default function PerformancePage() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-page-margin py-gutter-xl flex flex-col gap-section">
+      <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-page-margin py-gutter-xl pb-44 sm:pb-32 flex flex-col gap-section">
         {/* Page Header & Refresh Action */}
         <section className="flex flex-wrap items-end justify-between gap-gutter-lg">
           <div className="flex flex-col gap-gutter-xs max-w-2xl">
@@ -862,7 +863,16 @@ export default function PerformancePage() {
             </div>
           </section>
         </div>
+
+        <PublicMusicExplorer />
       </main>
+
+      <footer className="border-t border-outline-variant bg-surface-container-lowest">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-page-margin py-gutter-md flex flex-wrap items-center justify-between gap-gutter-sm font-mono text-mono-sm text-outline">
+          <span>bassnyamendutmendut {versionLabel}</span>
+          <span>Live upstream probe telemetry ({region})</span>
+        </div>
+      </footer>
     </div>
   );
 }

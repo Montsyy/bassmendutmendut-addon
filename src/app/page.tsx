@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { PublicHealthDashboard } from "@/components/PublicHealthDashboard";
+import { PublicMusicExplorer } from "@/components/PublicMusicExplorer";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import {
   formatShortVersion,
@@ -140,21 +141,24 @@ export default function HomePage() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-page-margin py-gutter-xl flex flex-col gap-section">
+      <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-page-margin py-gutter-xl pb-44 sm:pb-32 flex flex-col gap-section">
         {/* Hero Summary */}
         <section
           aria-label="Pengantar dashboard"
           className="flex flex-col gap-gutter-sm max-w-3xl"
         >
           <h1 className="font-display text-display-lg-mobile md:text-display-lg text-on-surface text-balance">
-            Tiga jalur khusus, satu manifest, streaming langsung dari CDN.
+            Tiga jalur langsung, pemutar web publik, dan telemetri pool real-time.
           </h1>
           <p className="font-body text-body-md text-on-surface-variant text-pretty max-w-prose">
-            Telemetri publik read-only untuk pool akun Tidal, NetEase Non-VIP,
-            dan Internet Archive. Audio mengalir langsung dari CDN upstream
-            tanpa proxy.
+            Cari dan putar musik langsung dari CDN upstream (Tidal, NetEase
+            Non-VIP, dan Internet Archive) serta pantau kesehatan pool secara
+            read-only. Manifest BitChord dan manajemen akun tetap privat di
+            workspace Admin.
           </p>
         </section>
+
+        <PublicMusicExplorer />
 
         <PublicHealthDashboard
           data={statusData}
@@ -163,6 +167,13 @@ export default function HomePage() {
           onRefresh={() => void handleRefreshStatus()}
         />
       </main>
+
+      <footer className="border-t border-outline-variant bg-surface-container-lowest">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-page-margin py-gutter-md flex flex-wrap items-center justify-between gap-gutter-sm font-mono text-mono-sm text-outline">
+          <span>bassnyamendutmendut {versionLabel}</span>
+          <span>Zero-proxy direct CDN playback &amp; read-only telemetry</span>
+        </div>
+      </footer>
     </div>
   );
 }

@@ -1,9 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AudioPlayerBar, type ActivePlayback } from "./AudioPlayerBar";
-import { CatalogBrowser } from "./CatalogBrowser";
-import { encodeUnifiedTrackId } from "@/lib/unified-bitchord";
 import { ManifestStatusPanel } from "./ManifestStatusPanel";
 import {
   IconAlertCircle,
@@ -19,14 +16,11 @@ import {
   IconPersonAdd,
   IconPlus,
   IconRefresh,
-  IconSearch,
   IconTrash,
   IconUser,
 } from "./icons";
 import type {
-  AddonStream,
   AdminManifestResponse,
-  NormalizedTrack,
   VercelSyncPayload,
 } from "./types";
 
@@ -314,19 +308,13 @@ export function AdminPanel() {
     deploymentUrl?: string;
   } | null>(null);
 
-  // Admin Manifest & Catalog Workspace state
-  const [activeWorkspaceTab, setActiveWorkspaceTab] = useState<
-    "pool" | "catalog"
-  >("pool");
-  const poolTabRef = useRef<HTMLButtonElement | null>(null);
-  const catalogTabRef = useRef<HTMLButtonElement | null>(null);
+  // Admin Manifest & Add-Mode Tab Refs
   const autoModeTabRef = useRef<HTMLButtonElement | null>(null);
   const manualModeTabRef = useRef<HTMLButtonElement | null>(null);
   const [manifestInfo, setManifestInfo] =
     useState<AdminManifestResponse | null>(null);
   const [manifestLoading, setManifestLoading] = useState<boolean>(false);
   const [manifestError, setManifestError] = useState<string | null>(null);
-  const [playback, setPlayback] = useState<ActivePlayback | null>(null);
 
   const stopAllPolling = useCallback(() => {
     if (pollTimerRef.current) {
@@ -380,66 +368,6 @@ export function AdminPanel() {
     }
   }, []);
 
-  const handleClosePlayer = useCallback(() => {
-    setPlayback(null);
-  }, []);
-
-  const handleFallbackToLossless = useCallback(
-    async (
-      track: NormalizedTrack,
-      reason: string,
-      failedPlayback?: ActivePlayback
-    ) => {
-      if (!manifestInfo?.streamBaseUrl) return;
-      const source = failedPlayback?.source ?? "tidal";
-      if (source !== "tidal") return;
-
-      const stage = failedPlayback?.fallbackStage ?? "none";
-      if (stage === "high") return;
-
-      const unifiedId = encodeUnifiedTrackId(source, track.id);
-      const fetchTier = async (tier: "LOSSLESS" | "HIGH") => {
-        const res = await fetch(
-          `${manifestInfo.streamBaseUrl}/${encodeURIComponent(unifiedId)}?quality=${tier}&atmos=off`,
-          { cache: "no-store" }
-        );
-        if (!res.ok) return null;
-        const stream = (await res.json()) as AddonStream;
-        return stream.url ? stream : null;
-      };
-
-      try {
-        if (stage === "none") {
-          const losslessStream = await fetchTier("LOSSLESS");
-          if (losslessStream && losslessStream.manifest !== "dash") {
-            setPlayback({
-              track,
-              stream: losslessStream,
-              source,
-              fallbackStage: "lossless",
-              fallbackNotice: `${reason} Switched to ${losslessStream.quality} Direct CDN.`,
-            });
-            return;
-          }
-        }
-
-        const highStream = await fetchTier("HIGH");
-        if (!highStream) return;
-
-        setPlayback({
-          track,
-          stream: highStream,
-          source,
-          fallbackStage: "high",
-          fallbackNotice: `${reason} Switched to ${highStream.quality} Direct CDN fallback.`,
-        });
-      } catch {
-        // Keep current playback state if fallback fails.
-      }
-    },
-    [manifestInfo]
-  );
-
   const runHealthCheck = useCallback(
     async (
       password: string,
@@ -489,7 +417,6 @@ export function AdminPanel() {
           setAuthenticated(false);
           setAdminPassword("");
           setManifestInfo(null);
-          setPlayback(null);
           setAuthError(data.message || "Password admin tidak valid.");
           return false;
         }
@@ -589,8 +516,6 @@ export function AdminPanel() {
     setAuthError(null);
     setManifestInfo(null);
     setManifestError(null);
-    setPlayback(null);
-    setActiveWorkspaceTab("pool");
   };
 
   const syncPoolToVercel = useCallback(
@@ -1122,26 +1047,6 @@ export function AdminPanel() {
     }
   };
 
-  const handleWorkspaceTabKeyDown = (
-    e: React.KeyboardEvent<HTMLButtonElement>,
-    current: "pool" | "catalog"
-  ) => {
-    if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-      e.preventDefault();
-      const next = current === "pool" ? "catalog" : "pool";
-      setActiveWorkspaceTab(next);
-      (next === "pool" ? poolTabRef : catalogTabRef).current?.focus();
-    } else if (e.key === "Home") {
-      e.preventDefault();
-      setActiveWorkspaceTab("pool");
-      poolTabRef.current?.focus();
-    } else if (e.key === "End") {
-      e.preventDefault();
-      setActiveWorkspaceTab("catalog");
-      catalogTabRef.current?.focus();
-    }
-  };
-
   const handleAddModeKeyDown = (
     e: React.KeyboardEvent<HTMLButtonElement>,
     current: "auto" | "manual"
@@ -1253,61 +1158,12 @@ export function AdminPanel() {
         }}
       />
 
-      {/* Workspace Tabs & Session Lock */}
+      {/* Pool Section Header & Session Lock */}
       <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div
-            role="tablist"
-            aria-label="Panel admin"
-            className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-surface-container-low border border-outline-variant"
-          >
-            <button
-              ref={poolTabRef}
-              type="button"
-              role="tab"
-              id="admin-tab-pool"
-              aria-selected={activeWorkspaceTab === "pool"}
-              aria-controls="admin-panel-pool"
-              tabIndex={activeWorkspaceTab === "pool" ? 0 : -1}
-              onClick={() => setActiveWorkspaceTab("pool")}
-              onKeyDown={(e) => handleWorkspaceTabKeyDown(e, "pool")}
-              className={`inline-flex min-h-[44px] sm:min-h-[40px] items-center gap-2 rounded-md px-4 py-2 font-label text-label-lg transition-colors duration-state-change ease-state-change ${
-                activeWorkspaceTab === "pool"
-                  ? "bg-surface-container-high text-on-surface"
-                  : "text-outline hover:text-on-surface"
-              }`}
-            >
-              <IconDns
-                className={`h-4 w-4 shrink-0 ${
-                  activeWorkspaceTab === "pool" ? "text-primary" : ""
-                }`}
-              />
-              <span>Tidal Account Pool</span>
-            </button>
-
-            <button
-              ref={catalogTabRef}
-              type="button"
-              role="tab"
-              id="admin-tab-catalog"
-              aria-selected={activeWorkspaceTab === "catalog"}
-              aria-controls="admin-panel-catalog"
-              tabIndex={activeWorkspaceTab === "catalog" ? 0 : -1}
-              onClick={() => setActiveWorkspaceTab("catalog")}
-              onKeyDown={(e) => handleWorkspaceTabKeyDown(e, "catalog")}
-              className={`inline-flex min-h-[44px] sm:min-h-[40px] items-center gap-2 rounded-md px-4 py-2 font-label text-label-lg transition-colors duration-state-change ease-state-change ${
-                activeWorkspaceTab === "catalog"
-                  ? "bg-surface-container-high text-on-surface"
-                  : "text-outline hover:text-on-surface"
-              }`}
-            >
-              <IconSearch
-                className={`h-4 w-4 shrink-0 ${
-                  activeWorkspaceTab === "catalog" ? "text-primary" : ""
-                }`}
-              />
-              <span>Search, Player &amp; Download</span>
-            </button>
+          <div className="inline-flex items-center gap-2 rounded-lg border border-outline-variant bg-surface-container-low px-4 py-2 font-label text-label-lg text-on-surface">
+            <IconDns className="h-4 w-4 text-primary shrink-0" />
+            <span>Tidal Account Pool &amp; Vercel Sync</span>
           </div>
 
           <button
@@ -1320,15 +1176,8 @@ export function AdminPanel() {
           </button>
         </div>
 
-        {/* Tab 1: Tidal Account Pool & Vercel Sync */}
-        <div
-          id="admin-panel-pool"
-          role="tabpanel"
-          aria-labelledby="admin-tab-pool"
-          tabIndex={0}
-          hidden={activeWorkspaceTab !== "pool"}
-          className="flex flex-col gap-6"
-        >
+        {/* Tidal Account Pool & Vercel Sync */}
+        <div className="flex flex-col gap-6">
           {/* Main Health & Account Pool Card */}
           <section className="flex flex-col gap-5 rounded-lg bg-surface-container-low border border-outline-variant p-5 sm:p-6">
             <header className="flex flex-wrap items-center justify-between gap-4">
@@ -2171,30 +2020,7 @@ export function AdminPanel() {
             )}
           </section>
         </div>
-
-        {/* Tab 2: Authenticated Catalog Search, Player & Direct Download */}
-        <div
-          id="admin-panel-catalog"
-          role="tabpanel"
-          aria-labelledby="admin-tab-catalog"
-          tabIndex={0}
-          hidden={activeWorkspaceTab !== "catalog"}
-        >
-          <CatalogBrowser
-            adminPassword={adminPassword}
-            streamBaseUrl={manifestInfo?.streamBaseUrl ?? null}
-            activeTrackId={playback?.track.id ?? null}
-            onPlayStream={setPlayback}
-          />
-        </div>
       </div>
-
-      <AudioPlayerBar
-        playback={playback}
-        adminPassword={adminPassword}
-        onFallbackToLossless={handleFallbackToLossless}
-        onClose={handleClosePlayer}
-      />
     </div>
   );
 }
