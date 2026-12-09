@@ -223,6 +223,8 @@ export interface PublicSearchResponse {
   tracks: PublicTrack[];
 }
 
+export type PublicQualityOption = "max" | "lossless" | "high";
+
 export interface PublicStreamResponse {
   id: string;
   source: CatalogSource;
@@ -230,6 +232,7 @@ export interface PublicStreamResponse {
   qualityLabel: string;
   codec: string;
   mimeType: string;
+  manifest?: "none" | "dash";
   expiresAt: string;
 }
 
@@ -237,5 +240,5 @@ export interface QueueItem {
   uid: string;
   track: PublicTrack;
   stream: PublicStreamResponse | null;
-  fallbackStage?: "none" | "high";
+  fallbackStage?: "none" | "lossless" | "high";
 }

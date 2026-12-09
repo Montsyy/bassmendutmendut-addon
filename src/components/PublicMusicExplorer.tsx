@@ -4,10 +4,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { usePlayer } from "./PlayerContext";
 import {
   IconAlertCircle,
-  IconArchive,
   IconCheck,
   IconDisc,
-  IconMusic,
   IconPlay,
   IconPlayNext,
   IconPlus,
@@ -15,16 +13,16 @@ import {
   IconSearch,
   IconSpinner,
 } from "./icons";
-import type { CatalogSource, PublicTrack } from "./types";
+import type { PublicQualityOption, PublicTrack } from "./types";
 
-const SOURCE_OPTIONS: Array<{
-  id: CatalogSource;
+const QUALITY_OPTIONS: Array<{
+  id: PublicQualityOption;
   label: string;
   note: string;
 }> = [
-  { id: "tidal", label: "Tidal", note: "Lossless / Hi-Res" },
-  { id: "netease", label: "NetEase Non-VIP", note: "Direct Non-VIP" },
-  { id: "archive", label: "Internet Archive", note: "Public Audio" },
+  { id: "max", label: "Hi-Res Lossless", note: "24-bit / 192 kHz FLAC" },
+  { id: "lossless", label: "CD Lossless", note: "16-bit / 44.1 kHz FLAC" },
+  { id: "high", label: "High", note: "320 kbps AAC" },
 ];
 
 function formatDuration(seconds: number | null): string {
@@ -36,39 +34,15 @@ function formatDuration(seconds: number | null): string {
   return `${mins}:${String(secs).padStart(2, "0")}`;
 }
 
-function getSourceLabel(source: CatalogSource): string {
-  switch (source) {
-    case "netease":
-      return "NetEase Non-VIP";
-    case "archive":
-      return "Internet Archive";
-    case "tidal":
+function getQualityLabel(quality: PublicQualityOption): string {
+  switch (quality) {
+    case "max":
+      return "Hi-Res Lossless";
+    case "lossless":
+      return "CD Lossless";
+    case "high":
     default:
-      return "Tidal";
-  }
-}
-
-function getSourceBadgeClass(source: CatalogSource): string {
-  switch (source) {
-    case "netease":
-      return "bg-warning-container text-on-warning-container border border-warning/30";
-    case "archive":
-      return "bg-success-container text-on-success-container border border-success/30";
-    case "tidal":
-    default:
-      return "bg-secondary-container text-on-secondary-container border border-primary/25";
-  }
-}
-
-function renderSourceIcon(source: CatalogSource) {
-  switch (source) {
-    case "netease":
-      return <IconMusic className="h-4 w-4 text-tertiary shrink-0" />;
-    case "archive":
-      return <IconArchive className="h-4 w-4 text-success shrink-0" />;
-    case "tidal":
-    default:
-      return <IconRadio className="h-4 w-4 text-primary shrink-0" />;
+      return "High 320 kbps";
   }
 }
 
@@ -99,14 +73,13 @@ function TrackCover({ src, alt }: { src: string | null; alt: string }) {
 
 export function PublicMusicExplorer() {
   const {
-    searchSource,
     searchQuery,
     searchResults,
-    resultsSource,
     hasSearched,
     searchLoading,
     searchError,
-    setSearchSource,
+    preferredQuality,
+    setPreferredQuality,
     setSearchQuery,
     runPublicSearch,
     currentItem,
@@ -149,13 +122,6 @@ export function PublicMusicExplorer() {
     void runPublicSearch();
   };
 
-  const handleSelectSource = (source: CatalogSource) => {
-    setSearchSource(source);
-    if (searchQuery.trim()) {
-      void runPublicSearch(searchQuery, source);
-    }
-  };
-
   const handlePlayNextClick = (track: PublicTrack) => {
     playNext(track);
     triggerFeedback(`${track.source}:${track.id}`, "next");
@@ -171,45 +137,49 @@ export function PublicMusicExplorer() {
       aria-labelledby="public-explorer-heading"
       className="flex flex-col gap-5 rounded-lg border border-outline-variant bg-surface-container-low p-5 sm:p-6"
     >
-      <header className="flex flex-col gap-1.5">
-        <h2
-          id="public-explorer-heading"
-          className="font-headline text-headline-lg text-on-surface"
-        >
-          Pencarian Katalog &amp; Pemutar Web
-        </h2>
-        <p className="max-w-prose font-body text-body-md text-on-surface-variant">
-          Cari dan putar langsung dari tiga jalur CDN upstream (Tidal, NetEase
-          Non-VIP, dan Internet Archive) tanpa login Admin. Pemutar tetap aktif
-          saat berpindah halaman.
-        </p>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-col gap-1.5">
+          <h2
+            id="public-explorer-heading"
+            className="font-headline text-headline-lg text-on-surface"
+          >
+            Pencarian Tidal &amp; Pemutar Web
+          </h2>
+          <p className="max-w-prose font-body text-body-md text-on-surface-variant">
+            Cari lagu dari katalog Tidal dan pilih kualitas pemutaran hingga
+            Hi-Res Lossless (24-bit FLAC) tanpa login Admin. Pemutar tetap aktif
+            saat berpindah halaman.
+          </p>
+        </div>
+
+        <span className="inline-flex items-center gap-1.5 rounded-md border border-primary/25 bg-secondary-container px-3 py-1.5 font-label text-label-sm text-on-secondary-container">
+          <IconRadio className="h-3.5 w-3.5 text-primary shrink-0" />
+          <span>Katalog Tidal</span>
+        </span>
       </header>
 
-      {/* 3-Source Lane Selector */}
+      {/* Tidal Quality Selector */}
       <div
         role="group"
-        aria-label="Pilih jalur katalog musik"
+        aria-label="Pilih kualitas audio Tidal"
         className="grid grid-cols-1 gap-2 sm:grid-cols-3"
       >
-        {SOURCE_OPTIONS.map((option) => {
-          const active = searchSource === option.id;
+        {QUALITY_OPTIONS.map((option) => {
+          const active = preferredQuality === option.id;
           return (
             <button
               key={option.id}
               type="button"
               aria-pressed={active}
-              onClick={() => handleSelectSource(option.id)}
+              onClick={() => setPreferredQuality(option.id)}
               className={`flex min-h-[44px] items-center justify-between gap-2 rounded-md border px-3.5 py-2.5 text-left transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                 active
                   ? "border-primary bg-secondary-container text-on-secondary-container"
                   : "border-outline-variant bg-surface-container text-on-surface hover:bg-surface-container-high"
               }`}
             >
-              <span className="flex min-w-0 items-center gap-2">
-                {renderSourceIcon(option.id)}
-                <span className="truncate font-label text-label-lg">
-                  {option.label}
-                </span>
+              <span className="truncate font-label text-label-lg">
+                {option.label}
               </span>
               <span className="shrink-0 font-mono text-mono-sm opacity-85">
                 {option.note}
@@ -229,7 +199,7 @@ export function PublicMusicExplorer() {
             htmlFor="public-catalog-search"
             className="font-label text-label-lg text-on-surface"
           >
-            Cari lagu atau artis
+            Cari lagu atau artis di Tidal
           </label>
           <div className="relative">
             <IconSearch className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-outline" />
@@ -239,7 +209,7 @@ export function PublicMusicExplorer() {
               maxLength={120}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={`Ketik judul lagu atau artis di ${getSourceLabel(searchSource)}...`}
+              placeholder="Ketik judul lagu atau nama artis di Tidal..."
               className="min-h-[44px] w-full rounded-md border border-outline-variant bg-surface-container-lowest pl-10 pr-3.5 py-2 font-body text-body-md text-on-surface placeholder:text-outline focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors duration-state-change ease-state-change"
             />
           </div>
@@ -269,8 +239,7 @@ export function PublicMusicExplorer() {
           <div className="flex flex-col gap-1">
             <span className="font-medium">{searchError}</span>
             <span>
-              Coba kata kunci lain, periksa koneksi, atau alihkan ke jalur
-              katalog berbeda.
+              Coba kata kunci lain atau tunggu sebentar lalu ulangi pencarian.
             </span>
           </div>
         </div>
@@ -283,19 +252,17 @@ export function PublicMusicExplorer() {
           className="flex items-center gap-3 rounded-md border border-outline-variant bg-surface-container-lowest px-4 py-6 text-body-md text-on-surface-variant"
         >
           <IconSpinner className="h-5 w-5 animate-spin text-primary shrink-0" />
-          <span>
-            Mengambil hasil katalog dari {getSourceLabel(searchSource)}...
-          </span>
+          <span>Mengambil hasil katalog dari Tidal...</span>
         </div>
       )}
 
       {/* Initial Empty State */}
       {!searchLoading && !hasSearched && !searchError && (
         <div className="rounded-md border border-outline-variant bg-surface-container-lowest px-4 py-6 text-body-sm text-on-surface-variant">
-          Pilih jalur katalog di atas, masukkan judul lagu atau nama artis pada
+          Pilih kualitas audio di atas, masukkan judul lagu atau nama artis pada
           kolom pencarian, lalu tekan{" "}
           <strong className="font-semibold text-on-surface">Cari Lagu</strong>{" "}
-          untuk mulai memutar atau menyusun antrean.
+          untuk mulai memutar atau menyusun antrean dari Tidal.
         </div>
       )}
 
@@ -306,11 +273,8 @@ export function PublicMusicExplorer() {
         searchResults.length === 0 && (
           <div className="rounded-md border border-outline-variant bg-surface-container-lowest px-4 py-6 text-body-sm text-on-surface-variant">
             Tidak ditemukan lagu yang cocok di{" "}
-            <strong className="font-semibold text-on-surface">
-              {getSourceLabel(resultsSource)}
-            </strong>{" "}
-            untuk kata kunci tersebut. Coba ejaan lain atau alihkan ke jalur
-            lain.
+            <strong className="font-semibold text-on-surface">Tidal</strong>{" "}
+            untuk kata kunci tersebut. Coba ejaan atau judul lain.
           </div>
         )}
 
@@ -323,11 +287,12 @@ export function PublicMusicExplorer() {
                 {searchResults.length} hasil
               </span>
               <span aria-hidden="true">/</span>
-              <span>Jalur aktif:</span>
-              <span
-                className={`rounded-sm px-2 py-0.5 font-label text-label-sm ${getSourceBadgeClass(resultsSource)}`}
-              >
-                {getSourceLabel(resultsSource)}
+              <span className="rounded-sm border border-primary/25 bg-secondary-container px-2 py-0.5 font-label text-label-sm text-on-secondary-container">
+                Tidal
+              </span>
+              <span aria-hidden="true">/</span>
+              <span className="font-mono text-mono-sm text-on-surface">
+                {getQualityLabel(preferredQuality)}
               </span>
             </div>
 
@@ -386,10 +351,8 @@ export function PublicMusicExplorer() {
                         {track.album ? ` / ${track.album}` : ""}
                       </p>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                        <span
-                          className={`rounded-sm px-1.5 py-0.5 font-label text-label-sm ${getSourceBadgeClass(track.source)}`}
-                        >
-                          {getSourceLabel(track.source)}
+                        <span className="rounded-sm border border-primary/25 bg-secondary-container px-1.5 py-0.5 font-label text-label-sm text-on-secondary-container">
+                          Tidal
                         </span>
                         <span className="rounded-sm border border-outline-variant bg-surface-container px-1.5 py-0.5 font-mono text-mono-sm text-on-surface-variant">
                           {track.qualityLabel}

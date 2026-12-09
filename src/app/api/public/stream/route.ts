@@ -5,6 +5,7 @@ import {
   jsonResponse,
   optionsResponse,
 } from "@/lib/http";
+import { getBaseUrl } from "@/lib/origin";
 import {
   extractPublicErrorStatus,
   resolvePublicDirectStream,
@@ -71,11 +72,13 @@ export async function GET(req: NextRequest) {
   }
 
   try {
+    const baseUrl = getBaseUrl(req);
     const payload = await raceWithLatencyBudget(
       resolvePublicDirectStream({
         source,
         id,
         quality,
+        baseUrl,
       }),
       PUBLIC_STREAM_TIMEOUT_MS,
       "Resolusi stream melebihi batas waktu."

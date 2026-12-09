@@ -102,10 +102,16 @@ export function validatePublicQuality(
   const normalized = raw.trim().toLowerCase();
   if (
     normalized === "max" ||
-    normalized === "lossless" ||
-    normalized === "high"
+    normalized === "hi_res_lossless" ||
+    normalized === "hires"
   ) {
-    return normalized;
+    return "max";
+  }
+  if (normalized === "lossless") {
+    return "lossless";
+  }
+  if (normalized === "high") {
+    return "high";
   }
   return null;
 }
@@ -222,14 +228,30 @@ function isUsableDirectStream(
   return true;
 }
 
+function isUsablePublicDashStream(
+  stream: AddonStream | null | undefined,
+  publicDashPrefix: string | null
+): stream is AddonStream {
+  if (!stream || stream.manifest !== "dash" || !publicDashPrefix) return false;
+  const trimmedUrl = typeof stream.url === "string" ? stream.url.trim() : "";
+  if (!trimmedUrl) return false;
+  if (!trimmedUrl.startsWith(publicDashPrefix)) return false;
+  if (/\/u\/[^/]+\//i.test(trimmedUrl)) return false;
+  return true;
+}
+
 export async function resolvePublicDirectStream(options: {
   source: CatalogSource;
   id: string;
   quality?: string | null;
+  baseUrl?: string | null;
   resolvers?: PublicStreamResolvers;
 }): Promise<PublicStreamResponse> {
   const { source, id, resolvers } = options;
   const requestedQuality = (options.quality ?? "max").trim().toLowerCase();
+  const cleanOrigin = options.baseUrl?.trim().replace(/\/+$/, "") || null;
+  const publicDashBase = cleanOrigin ? `${cleanOrigin}/api/public` : null;
+  const publicDashPrefix = publicDashBase ? `${publicDashBase}/dash/` : null;
 
   let stream: AddonStream | null = null;
 
@@ -252,12 +274,39 @@ export async function resolvePublicDirectStream(options: {
     if (requestedQuality === "high") {
       stream = await tidalResolver({
         id,
-        baseUrl: DIRECT_ONLY_SENTINEL_BASE_URL,
+        baseUrl: publicDashBase ?? DIRECT_ONLY_SENTINEL_BASE_URL,
         quality: "HIGH",
         atmos: "off",
       });
+    } else if (publicDashBase) {
+      // Allow public DASH MPD so web player can play Hi-Res Lossless (24-bit FLAC) and Lossless FLAC.
+      const tidalQuality =
+        requestedQuality === "lossless" ? "LOSSLESS" : "HI_RES_LOSSLESS";
+      const resolved = await tidalResolver({
+        id,
+        baseUrl: publicDashBase,
+        quality: tidalQuality,
+        atmos: "off",
+      });
+
+      if (
+        isUsableDirectStream(resolved, true) ||
+        isUsablePublicDashStream(resolved, publicDashPrefix)
+      ) {
+        stream = resolved;
+      } else {
+        const fallback = await tidalResolver({
+          id,
+          baseUrl: publicDashBase,
+          quality: "HIGH",
+          atmos: "off",
+        });
+        if (isUsableDirectStream(fallback, true)) {
+          stream = fallback;
+        }
+      }
     } else {
-      // Try direct single-file Hi-Res first, then step down to direct Lossless and High.
+      // Direct-only mode when no public origin is provided.
       if (requestedQuality === "max" || requestedQuality === "") {
         const hiRes = await tidalResolver({
           id,
@@ -293,9 +342,13 @@ export async function resolvePublicDirectStream(options: {
     }
   }
 
-  if (!isUsableDirectStream(stream, false)) {
+  const isDirect = isUsableDirectStream(stream, false);
+  const isPublicDash =
+    source === "tidal" && isUsablePublicDashStream(stream, publicDashPrefix);
+
+  if (!stream || (!isDirect && !isPublicDash)) {
     throw new PublicCatalogError(
-      "Stream langsung tidak tersedia untuk lagu ini.",
+      "Stream audio tidak tersedia untuk lagu ini.",
       404,
       "direct_stream_unavailable"
     );
@@ -308,6 +361,7 @@ export async function resolvePublicDirectStream(options: {
     qualityLabel: stream.quality,
     codec: stream.codec,
     mimeType: codecToMimeType(stream.codec, stream.container),
+    manifest: isPublicDash ? "dash" : "none",
     expiresAt: stream.expiresAt,
   };
 }

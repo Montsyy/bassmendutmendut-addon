@@ -217,9 +217,16 @@ export async function attachDashStream(options: {
   audio: HTMLAudioElement;
   mpdUrl: string;
   adminPassword?: string;
+  segmentProxyBaseUrl?: string;
   onUnsupportedOrError: (reason: string) => void;
 }): Promise<DashPlaybackController | null> {
-  const { audio, mpdUrl, adminPassword, onUnsupportedOrError } = options;
+  const {
+    audio,
+    mpdUrl,
+    adminPassword,
+    segmentProxyBaseUrl,
+    onUnsupportedOrError,
+  } = options;
   const abortController = new AbortController();
 
   if (typeof window === "undefined" || typeof MediaSource === "undefined") {
@@ -229,18 +236,25 @@ export async function attachDashStream(options: {
 
   let objectUrl: string | null = null;
   let disposed = false;
-  let useAdminProxy = false;
+  let useSegmentRelay = false;
+  const relayBase =
+    segmentProxyBaseUrl || (adminPassword ? "/api/admin/dash-segment" : null);
 
-  const fetchViaAdminProxy = async (
+  const fetchViaSegmentRelay = async (
     segmentUrl: string,
     label: string
   ): Promise<ArrayBuffer> => {
-    const proxyUrl = `/api/admin/dash-segment?url=${encodeURIComponent(segmentUrl)}`;
+    if (!relayBase) {
+      throw new Error(`${label} CORS blocked and no segment relay configured`);
+    }
+    const proxyUrl = `${relayBase}?url=${encodeURIComponent(segmentUrl)}`;
+    const headers: Record<string, string> = {};
+    if (adminPassword) {
+      headers["x-admin-password"] = adminPassword;
+    }
     const res = await fetch(proxyUrl, {
       cache: "no-store",
-      headers: {
-        "x-admin-password": adminPassword ?? "",
-      },
+      headers,
       signal: abortController.signal,
     });
     if (!res.ok) {
@@ -258,8 +272,8 @@ export async function attachDashStream(options: {
     segmentUrl: string,
     label: string
   ): Promise<ArrayBuffer> => {
-    if (useAdminProxy && adminPassword) {
-      return fetchViaAdminProxy(segmentUrl, label);
+    if (useSegmentRelay && relayBase) {
+      return fetchViaSegmentRelay(segmentUrl, label);
     }
 
     try {
@@ -274,10 +288,10 @@ export async function attachDashStream(options: {
       if (abortController.signal.aborted || disposed) {
         throw err;
       }
-      // Browser CORS blocks throw TypeError ("Failed to fetch"); retry via authenticated admin relay.
-      if (adminPassword && err instanceof TypeError) {
-        useAdminProxy = true;
-        return fetchViaAdminProxy(segmentUrl, label);
+      // Browser CORS blocks throw TypeError ("Failed to fetch"); retry via allowlisted segment relay.
+      if (relayBase && err instanceof TypeError) {
+        useSegmentRelay = true;
+        return fetchViaSegmentRelay(segmentUrl, label);
       }
       throw err;
     }

@@ -5,14 +5,11 @@ import {
   jsonResponse,
   optionsResponse,
 } from "@/lib/http";
-import { searchArchiveTracks } from "@/lib/providers/archive";
-import { searchNetEaseTracks } from "@/lib/providers/netease";
 import {
   extractPublicErrorStatus,
   sanitizePublicErrorMessage,
   toPublicTrack,
   validatePublicSearchQuery,
-  validatePublicSource,
 } from "@/lib/public-catalog";
 import {
   checkPublicRateLimit,
@@ -47,13 +44,11 @@ export async function GET(req: NextRequest) {
 
   const sp = req.nextUrl.searchParams;
   const rawSource = sp.get("source");
-  const source =
-    rawSource === null ? "tidal" : validatePublicSource(rawSource);
-  if (!source) {
+  if (rawSource !== null && rawSource.trim().toLowerCase() !== "tidal") {
     return errorResponse(
       400,
       "invalid_source",
-      "Sumber katalog tidak valid. Gunakan tidal, netease, atau archive."
+      "Pencarian web hanya mendukung katalog Tidal."
     );
   }
 
@@ -73,25 +68,18 @@ export async function GET(req: NextRequest) {
     : 16;
 
   try {
-    const providerPromise =
-      source === "netease"
-        ? searchNetEaseTracks({ query, limit })
-        : source === "archive"
-          ? searchArchiveTracks({ query, limit })
-          : searchTracks({ query, limit });
-
     const rawTracks = await raceWithLatencyBudget(
-      providerPromise,
+      searchTracks({ query, limit }),
       PUBLIC_SEARCH_TIMEOUT_MS,
-      "Pencarian melebihi batas waktu upstream."
+      "Pencarian Tidal melebihi batas waktu upstream."
     );
 
     const tracks = rawTracks
       .slice(0, limit)
-      .map((track) => toPublicTrack(track, source));
+      .map((track) => toPublicTrack(track, "tidal"));
 
     return jsonResponse(
-      { source, tracks },
+      { source: "tidal" as const, tracks },
       {
         status: 200,
         cacheControl: PUBLIC_SEARCH_CACHE_CONTROL,
@@ -101,7 +89,7 @@ export async function GET(req: NextRequest) {
     const { status, code } = extractPublicErrorStatus(err);
     const safeMessage = sanitizePublicErrorMessage(
       err,
-      "Pencarian sedang tidak tersedia. Silakan coba lagi sebentar."
+      "Pencarian Tidal sedang tidak tersedia. Silakan coba lagi sebentar."
     );
     return errorResponse(status, code, safeMessage);
   }

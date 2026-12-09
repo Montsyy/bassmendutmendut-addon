@@ -8,6 +8,7 @@ import {
   type CSSProperties,
 } from "react";
 import { usePlayer } from "./PlayerContext";
+import { attachDashStream, type DashPlaybackController } from "./dash-audio";
 import {
   IconAlertCircle,
   IconClose,
@@ -165,6 +166,7 @@ export function AudioPlayerBar() {
   } = usePlayer();
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const dashControllerRef = useRef<DashPlaybackController | null>(null);
   const cleaningUpRef = useRef(false);
   const [timeState, setTimeState] = useState<{
     uid: string | null;
@@ -173,6 +175,7 @@ export function AudioPlayerBar() {
   }>({ uid: null, currentTime: 0, duration: 0 });
 
   const streamUrl = currentItem?.stream?.streamUrl ?? null;
+  const streamManifest = currentItem?.stream?.manifest ?? "none";
   const activeUid = currentItem?.uid ?? null;
   const trackDuration = currentItem?.track.duration ?? 0;
 
@@ -213,10 +216,17 @@ export function AudioPlayerBar() {
     audio.muted = isMuted;
   }, [volume, isMuted, streamUrl]);
 
-  // Load and auto-play whenever resolved streamUrl changes
+  // Load and auto-play whenever resolved streamUrl or manifest type changes
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
+
+    let cancelled = false;
+
+    if (dashControllerRef.current) {
+      dashControllerRef.current.cleanup();
+      dashControllerRef.current = null;
+    }
 
     if (!streamUrl) {
       cleaningUpRef.current = true;
@@ -229,21 +239,65 @@ export function AudioPlayerBar() {
     cleaningUpRef.current = false;
     audio.volume = volume;
     audio.muted = isMuted;
-    audio.src = streamUrl;
-    audio.load();
-    void audio.play().catch(() => {
-      // Browser autoplay policy may require explicit user gesture
-    });
+
+    const startPlayback = async () => {
+      if (streamManifest === "dash") {
+        const controller = await attachDashStream({
+          audio,
+          mpdUrl: streamUrl,
+          segmentProxyBaseUrl: "/api/public/dash-segment",
+          onUnsupportedOrError: () => {
+            if (cancelled || !activeUid) return;
+            const stage = currentItem?.fallbackStage ?? "none";
+            if (stage === "none") {
+              requestTidalHighFallback(
+                activeUid,
+                "Browser gagal memutar DASH Hi-Res FLAC, beralih ke AAC 320 kbps.",
+                "high"
+              );
+            } else {
+              setIsPlaying(false);
+              setPlayerError(
+                "Browser tidak mendukung pemutaran audio DASH FLAC ini."
+              );
+            }
+          },
+        });
+        if (cancelled) {
+          controller?.cleanup();
+          return;
+        }
+        dashControllerRef.current = controller;
+        if (controller) {
+          void audio.play().catch(() => {
+            // Browser autoplay policy may require explicit user gesture
+          });
+        }
+      } else {
+        audio.src = streamUrl;
+        audio.load();
+        void audio.play().catch(() => {
+          // Browser autoplay policy may require explicit user gesture
+        });
+      }
+    };
+
+    void startPlayback();
 
     return () => {
+      cancelled = true;
       cleaningUpRef.current = true;
+      if (dashControllerRef.current) {
+        dashControllerRef.current.cleanup();
+        dashControllerRef.current = null;
+      }
       audio.pause();
       audio.removeAttribute("src");
       audio.load();
     };
     // volume and isMuted are synced in a dedicated effect so slider changes do not reload src
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [streamUrl]);
+  }, [streamUrl, streamManifest]);
 
   // Handle previousTrack restart on index 0
   useEffect(() => {
@@ -716,12 +770,14 @@ export function AudioPlayerBar() {
           }
           if (
             currentItem.track.source === "tidal" &&
-            currentItem.stream?.codec === "flac" &&
+            (currentItem.stream?.codec === "flac" ||
+              currentItem.stream?.manifest === "dash") &&
             currentItem.fallbackStage !== "high"
           ) {
             requestTidalHighFallback(
               currentItem.uid,
-              "Browser tidak mendukung FLAC langsung, dialihkan ke AAC 320 kbps."
+              "Browser tidak mendukung FLAC langsung, dialihkan ke AAC 320 kbps.",
+              "high"
             );
             return;
           }

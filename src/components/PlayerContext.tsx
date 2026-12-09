@@ -14,6 +14,7 @@ import { AudioPlayerBar } from "./AudioPlayerBar";
 import type {
   ApiErrorPayload,
   CatalogSource,
+  PublicQualityOption,
   PublicSearchResponse,
   PublicStreamResponse,
   PublicTrack,
@@ -22,6 +23,7 @@ import type {
 
 const VOLUME_STORAGE_KEY = "mendut_player_volume";
 const MUTED_STORAGE_KEY = "mendut_player_muted";
+const QUALITY_STORAGE_KEY = "mendut_player_quality";
 
 let queueUidSequence = 0;
 
@@ -48,7 +50,7 @@ interface QueueState {
 }
 
 export interface PlayerContextValue {
-  // Shared Public Search State
+  // Shared Public Search State (Tidal-only)
   searchSource: CatalogSource;
   searchQuery: string;
   searchResults: PublicTrack[];
@@ -56,6 +58,8 @@ export interface PlayerContextValue {
   hasSearched: boolean;
   searchLoading: boolean;
   searchError: string | null;
+  preferredQuality: PublicQualityOption;
+  setPreferredQuality: (quality: PublicQualityOption) => void;
   setSearchSource: (source: CatalogSource) => void;
   setSearchQuery: (query: string) => void;
   runPublicSearch: (
@@ -95,7 +99,11 @@ export interface PlayerContextValue {
   previousTrack: () => void;
   setVolume: (nextVol: number) => void;
   toggleMute: () => void;
-  requestTidalHighFallback: (uid: string, notice: string) => void;
+  requestTidalHighFallback: (
+    uid: string,
+    notice: string,
+    nextStage?: "lossless" | "high"
+  ) => void;
 }
 
 const PlayerContext = createContext<PlayerContextValue | null>(null);
@@ -110,6 +118,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [hasSearched, setHasSearched] = useState<boolean>(false);
   const [searchLoading, setSearchLoading] = useState<boolean>(false);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [preferredQuality, setPreferredQualityState] =
+    useState<PublicQualityOption>("max");
   const searchAbortRef = useRef<AbortController | null>(null);
 
   // Playback & queue state
@@ -152,6 +162,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         } else if (savedMuted === "false") {
           setIsMutedState(false);
         }
+        const savedQuality = localStorage.getItem(QUALITY_STORAGE_KEY);
+        if (
+          savedQuality === "max" ||
+          savedQuality === "lossless" ||
+          savedQuality === "high"
+        ) {
+          setPreferredQualityState(savedQuality);
+        }
       } catch {
         // Ignore storage access failures in private browsing modes
       }
@@ -175,15 +193,35 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     return queue[currentIndex];
   }, [queueState]);
 
-  const setSearchSource = useCallback((source: CatalogSource) => {
-    setSearchSourceState(source);
+  const setSearchSource = useCallback(() => {
+    setSearchSourceState("tidal");
     setSearchError(null);
   }, []);
 
+  const setPreferredQuality = useCallback((quality: PublicQualityOption) => {
+    setPreferredQualityState(quality);
+    setPlayerError(null);
+    setPlayerNotice(null);
+    try {
+      localStorage.setItem(QUALITY_STORAGE_KEY, quality);
+    } catch {
+      // Ignore storage errors
+    }
+    // Re-resolve active and queued tracks in the newly chosen quality tier.
+    setQueueState((prev) => ({
+      ...prev,
+      queue: prev.queue.map((item) => ({
+        ...item,
+        stream: null,
+        fallbackStage: "none",
+      })),
+    }));
+  }, []);
+
   const runPublicSearch = useCallback(
-    async (overrideQuery?: string, overrideSource?: CatalogSource) => {
+    async (overrideQuery?: string) => {
       const targetQuery = (overrideQuery ?? searchQuery).trim();
-      const targetSource = overrideSource ?? searchSource;
+      const targetSource: CatalogSource = "tidal";
 
       if (!targetQuery) {
         setSearchError(
@@ -200,7 +238,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       setSearchError(null);
 
       try {
-        const url = `/api/public/search?q=${encodeURIComponent(targetQuery)}&source=${encodeURIComponent(targetSource)}&limit=16`;
+        const url = `/api/public/search?q=${encodeURIComponent(targetQuery)}&source=${targetSource}&limit=16`;
         const res = await fetch(url, {
           cache: "no-store",
           signal: controller.signal,
@@ -215,13 +253,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           throw new Error(
             payload.message ||
               payload.error ||
-              `Pencarian gagal (HTTP ${res.status}). Coba ulangi atau pilih jalur lain.`
+              `Pencarian Tidal gagal (HTTP ${res.status}). Silakan coba lagi.`
           );
         }
 
         const tracks = Array.isArray(payload.tracks) ? payload.tracks : [];
         setSearchResults(tracks);
-        setResultsSource(payload.source ?? targetSource);
+        setResultsSource("tidal");
         setHasSearched(true);
       } catch (err) {
         if (err instanceof Error && err.name === "AbortError") {
@@ -230,7 +268,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         setSearchError(
           err instanceof Error
             ? err.message
-            : "Gagal terhubung ke layanan pencarian publik. Periksa koneksi lalu coba lagi."
+            : "Gagal terhubung ke layanan pencarian Tidal. Periksa koneksi lalu coba lagi."
         );
       } finally {
         if (searchAbortRef.current === controller) {
@@ -238,7 +276,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }
       }
     },
-    [searchQuery, searchSource]
+    [searchQuery]
   );
 
   // On-demand stream resolution whenever the active queue item lacks a valid stream
@@ -266,7 +304,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     streamAbortRef.current = controller;
     const reqSeq = ++streamSeqRef.current;
 
-    const qualityParam = currentFallbackStage === "high" ? "high" : "max";
+    const qualityParam: PublicQualityOption =
+      currentFallbackStage === "high"
+        ? "high"
+        : currentFallbackStage === "lossless"
+          ? "lossless"
+          : preferredQuality;
     const trackKey = `${currentSource}:${currentTrackId}`;
 
     const resolveStream = async () => {
@@ -309,6 +352,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           qualityLabel: payload.qualityLabel ?? "Direct CDN",
           codec: payload.codec ?? "aac",
           mimeType: payload.mimeType ?? "audio/mp4",
+          manifest: payload.manifest === "dash" ? "dash" : "none",
           expiresAt:
             payload.expiresAt ?? new Date(Date.now() + 30 * 60 * 1000).toISOString(),
         };
@@ -351,6 +395,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     currentStreamUrl,
     currentExpiresAt,
     currentFallbackStage,
+    preferredQuality,
   ]);
 
   const isResolvingStream = Boolean(
@@ -599,14 +644,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const requestTidalHighFallback = useCallback(
-    (uid: string, notice: string) => {
+    (uid: string, notice: string, nextStage: "lossless" | "high" = "high") => {
       setPlayerError(null);
       setPlayerNotice(notice);
       setQueueState((prev) => ({
         ...prev,
         queue: prev.queue.map((item) =>
           item.uid === uid
-            ? { ...item, fallbackStage: "high", stream: null }
+            ? { ...item, fallbackStage: nextStage, stream: null }
             : item
         ),
       }));
@@ -623,6 +668,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       hasSearched,
       searchLoading,
       searchError,
+      preferredQuality,
+      setPreferredQuality,
       setSearchSource,
       setSearchQuery,
       runPublicSearch,
@@ -665,6 +712,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       hasSearched,
       searchLoading,
       searchError,
+      preferredQuality,
+      setPreferredQuality,
       setSearchSource,
       runPublicSearch,
       queueState.queue,

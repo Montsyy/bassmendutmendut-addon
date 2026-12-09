@@ -151,10 +151,10 @@ export default function HomePage() {
             Tiga jalur langsung, pemutar web publik, dan telemetri pool real-time.
           </h1>
           <p className="font-body text-body-md text-on-surface-variant text-pretty max-w-prose">
-            Cari dan putar musik langsung dari CDN upstream (Tidal, NetEase
-            Non-VIP, dan Internet Archive) serta pantau kesehatan pool secara
-            read-only. Manifest BitChord dan manajemen akun tetap privat di
-            workspace Admin.
+            Cari dan putar musik katalog Tidal hingga Hi-Res Lossless (24-bit
+            FLAC) langsung di browser, serta pantau kesehatan ketiga jalur
+            layanan secara real-time. Manifest BitChord dan manajemen akun tetap
+            privat di workspace Admin.
           </p>
         </section>
 

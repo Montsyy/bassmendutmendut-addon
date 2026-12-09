@@ -27,8 +27,8 @@ Musik tetap berputar tanpa terputus saat berpindah ke halaman Performa untuk mel
 
 ## Fitur Utama
 
-- **Pemutar Musik Web untuk Publik**
-  Siapa saja dapat mencari dan mendengarkan lagu dari Tidal, NetEase Non-VIP (hanya lagu penuh, tanpa cuplikan VIP 30 detik), dan Internet Archive langsung di browser tanpa masuk ke akun Admin.
+- **Pemutar Musik Web Tidal hingga Hi-Res Lossless**
+  Siapa saja dapat mencari dan mendengarkan lagu dari katalog Tidal langsung di browser tanpa masuk ke akun Admin, lengkap dengan pilihan kualitas **Hi-Res Lossless (24-bit FLAC)**, **CD Lossless (16-bit FLAC)**, dan **High (320 kbps AAC)**.
 - **Antrean Lagu dan Putar Otomatis**
   Setiap lagu pada hasil pencarian dilengkapi tombol **Putar Sekarang**, **Putar Berikutnya**, dan **+ Antrean**, ditambah tombol **Putar Semua** untuk memasukkan seluruh hasil pencarian ke antrean. Lagu berikutnya diputar otomatis saat lagu aktif selesai.
 - **Audio Tetap Berjalan Saat Pindah Halaman**

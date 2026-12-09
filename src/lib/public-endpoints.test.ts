@@ -323,6 +323,41 @@ test("sanitizePublicErrorMessage redacts sensitive internal details and URLs", (
   );
 });
 
+test("resolvePublicDirectStream supports Tidal Hi-Res Lossless public DASH MPD when baseUrl is provided", async () => {
+  const requestedQualities: string[] = [];
+
+  const resolved = await catalog.resolvePublicDirectStream({
+    source: "tidal",
+    id: "251380837",
+    quality: "max",
+    baseUrl: "https://bassnyamendutmendut.vercel.app",
+    resolvers: {
+      tidal: async ({ id, baseUrl, quality }) => {
+        requestedQualities.push(String(quality));
+        return makeBaseStream({
+          url: `${baseUrl}/dash/${id}.mpd?quality=HI_RES_LOSSLESS`,
+          manifest: "dash",
+          codec: "flac",
+          container: "flac",
+          quality: "Hi-Res · 24-bit / 96 kHz",
+        });
+      },
+    },
+  });
+
+  assert.deepEqual(requestedQualities, ["HI_RES_LOSSLESS"]);
+  assert.equal(resolved.id, "251380837");
+  assert.equal(resolved.source, "tidal");
+  assert.equal(resolved.manifest, "dash");
+  assert.equal(
+    resolved.streamUrl,
+    "https://bassnyamendutmendut.vercel.app/api/public/dash/251380837.mpd?quality=HI_RES_LOSSLESS"
+  );
+  assert.equal(resolved.streamUrl.includes("/u/"), false);
+  assert.equal(resolved.streamUrl.includes("ADMIN_MANIFEST_KEY"), false);
+  assert.equal(catalog.validatePublicQuality("hi_res_lossless"), "max");
+});
+
 test("existing private manifest and admin guards remain untouched and public routes never reference secrets", () => {
   const rootManifest = fs.readFileSync(
     path.join(REPO_ROOT, "src/app/manifest.json/route.ts"),
@@ -352,8 +387,26 @@ test("existing private manifest and admin guards remain untouched and public rou
     path.join(REPO_ROOT, "src/app/api/public/stream/route.ts"),
     "utf8"
   );
+  const publicDash = fs.readFileSync(
+    path.join(REPO_ROOT, "src/app/api/public/dash/[id]/route.ts"),
+    "utf8"
+  );
+  const publicDashSegment = fs.readFileSync(
+    path.join(REPO_ROOT, "src/app/api/public/dash-segment/route.ts"),
+    "utf8"
+  );
 
-  for (const content of [publicSearch, publicStream]) {
+  // Public web search must stay restricted to Tidal only.
+  assert.equal(publicSearch.includes("searchNetEaseTracks"), false);
+  assert.equal(publicSearch.includes("searchArchiveTracks"), false);
+  assert.match(publicDashSegment, /isAllowedTidalCdnUrl\(/);
+
+  for (const content of [
+    publicSearch,
+    publicStream,
+    publicDash,
+    publicDashSegment,
+  ]) {
     assert.equal(content.includes("ADMIN_MANIFEST_KEY"), false);
     assert.equal(content.includes("NETEASE_API_URL"), false);
   }
