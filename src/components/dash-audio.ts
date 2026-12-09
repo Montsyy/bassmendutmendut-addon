@@ -213,6 +213,26 @@ export function parseDashMpd(xmlText: string): ParsedMpd | null {
   };
 }
 
+function resolveSupportedMimeCodec(
+  mediaSourceCtor: typeof MediaSource,
+  primaryMimeCodec: string
+): string | null {
+  const candidates = [primaryMimeCodec];
+  if (/codecs="flac"/i.test(primaryMimeCodec)) {
+    candidates.push(primaryMimeCodec.replace(/codecs="flac"/i, 'codecs="fLaC"'));
+  }
+  for (const candidate of candidates) {
+    try {
+      if (mediaSourceCtor.isTypeSupported(candidate)) {
+        return candidate;
+      }
+    } catch {
+      // Ignore invalid codec probe
+    }
+  }
+  return null;
+}
+
 export async function attachDashStream(options: {
   audio: HTMLAudioElement;
   mpdUrl: string;
@@ -229,23 +249,34 @@ export async function attachDashStream(options: {
   } = options;
   const abortController = new AbortController();
 
-  if (typeof window === "undefined" || typeof MediaSource === "undefined") {
+  const MediaSourceCtor: typeof MediaSource | undefined =
+    typeof window !== "undefined"
+      ? (
+          window as Window & {
+            ManagedMediaSource?: typeof MediaSource;
+          }
+        ).ManagedMediaSource ??
+        (typeof MediaSource !== "undefined" ? MediaSource : undefined)
+      : undefined;
+
+  if (!MediaSourceCtor) {
     onUnsupportedOrError("MediaSource is unavailable in this browser.");
     return null;
   }
 
   let objectUrl: string | null = null;
   let disposed = false;
-  let useSegmentRelay = false;
   const relayBase =
     segmentProxyBaseUrl || (adminPassword ? "/api/admin/dash-segment" : null);
+  // Tidal DASH segment tokens are IP/Origin-bound to the server region (sin1) and return 403 to direct browser fetch.
+  let useSegmentRelay = Boolean(relayBase);
 
   const fetchViaSegmentRelay = async (
     segmentUrl: string,
     label: string
   ): Promise<ArrayBuffer> => {
     if (!relayBase) {
-      throw new Error(`${label} CORS blocked and no segment relay configured`);
+      throw new Error(`${label} blocked and no segment relay configured`);
     }
     const proxyUrl = `${relayBase}?url=${encodeURIComponent(segmentUrl)}`;
     const headers: Record<string, string> = {};
@@ -253,7 +284,7 @@ export async function attachDashStream(options: {
       headers["x-admin-password"] = adminPassword;
     }
     const res = await fetch(proxyUrl, {
-      cache: "no-store",
+      cache: "default",
       headers,
       signal: abortController.signal,
     });
@@ -288,8 +319,7 @@ export async function attachDashStream(options: {
       if (abortController.signal.aborted || disposed) {
         throw err;
       }
-      // Browser CORS blocks throw TypeError ("Failed to fetch"); retry via allowlisted segment relay.
-      if (relayBase && err instanceof TypeError) {
+      if (relayBase) {
         useSegmentRelay = true;
         return fetchViaSegmentRelay(segmentUrl, label);
       }
@@ -321,14 +351,24 @@ export async function attachDashStream(options: {
       throw new Error("Could not parse DASH MPD manifest.");
     }
 
-    if (!MediaSource.isTypeSupported(parsed.mimeCodec)) {
+    const supportedMimeCodec = resolveSupportedMimeCodec(
+      MediaSourceCtor,
+      parsed.mimeCodec
+    );
+    if (!supportedMimeCodec) {
       onUnsupportedOrError(
         `Browser MSE does not support ${parsed.mimeCodec}.`
       );
       return null;
     }
 
-    const mediaSource = new MediaSource();
+    if ("disableRemotePlayback" in audio) {
+      (
+        audio as HTMLAudioElement & { disableRemotePlayback: boolean }
+      ).disableRemotePlayback = true;
+    }
+
+    const mediaSource = new MediaSourceCtor();
     objectUrl = URL.createObjectURL(mediaSource);
     audio.src = objectUrl;
 
@@ -352,21 +392,57 @@ export async function attachDashStream(options: {
         sb.addEventListener("error", onErr);
       });
 
+    const appendWithQuotaEviction = async (
+      sb: SourceBuffer,
+      chunk: ArrayBuffer
+    ) => {
+      try {
+        sb.appendBuffer(chunk);
+        await waitForUpdateEnd(sb);
+      } catch (err) {
+        const isQuota =
+          err instanceof DOMException && err.name === "QuotaExceededError";
+        if (!isQuota || disposed) {
+          throw err;
+        }
+        const evictEnd = Math.max(0, audio.currentTime - 20);
+        if (evictEnd > 1 && !sb.updating) {
+          sb.remove(0, evictEnd);
+          await waitForUpdateEnd(sb);
+        }
+        if (disposed) return;
+        sb.appendBuffer(chunk);
+        await waitForUpdateEnd(sb);
+      }
+    };
+
     mediaSource.addEventListener(
       "sourceopen",
       async () => {
         if (disposed) return;
         try {
-          if (parsed.durationSeconds && Number.isFinite(parsed.durationSeconds)) {
-            mediaSource.duration = parsed.durationSeconds;
-          }
+          const sb = mediaSource.addSourceBuffer(supportedMimeCodec);
 
-          const sb = mediaSource.addSourceBuffer(parsed.mimeCodec);
-
-          const initBuf = await fetchSegmentBuffer(parsed.initUrl, "Init segment");
+          const initBuf = await fetchSegmentBuffer(
+            parsed.initUrl,
+            "Init segment"
+          );
           if (disposed) return;
-          sb.appendBuffer(initBuf);
-          await waitForUpdateEnd(sb);
+          await appendWithQuotaEviction(sb, initBuf);
+
+          if (
+            !disposed &&
+            parsed.durationSeconds &&
+            Number.isFinite(parsed.durationSeconds) &&
+            !sb.updating &&
+            mediaSource.readyState === "open"
+          ) {
+            try {
+              mediaSource.duration = parsed.durationSeconds;
+            } catch {
+              // Init segment moov duration is already applied
+            }
+          }
 
           for (let i = 0; i < parsed.segmentUrls.length; i++) {
             if (disposed) return;
@@ -386,11 +462,10 @@ export async function attachDashStream(options: {
               `Segment ${i + 1}`
             );
             if (disposed) return;
-            sb.appendBuffer(segBuf);
-            await waitForUpdateEnd(sb);
+            await appendWithQuotaEviction(sb, segBuf);
           }
 
-          if (!disposed && mediaSource.readyState === "open") {
+          if (!disposed && !sb.updating && mediaSource.readyState === "open") {
             mediaSource.endOfStream();
           }
         } catch (err) {

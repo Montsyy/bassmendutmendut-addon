@@ -96,7 +96,7 @@ export async function GET(req: NextRequest) {
       "Content-Type",
       upstreamRes.headers.get("content-type") || "audio/mp4"
     );
-    responseHeaders.set("Cache-Control", "no-store");
+    responseHeaders.set("Cache-Control", "private, max-age=300");
 
     const passthroughHeaders = [
       "content-length",

@@ -28,7 +28,7 @@ const SCOPE_DEFAULTS: Record<
 > = {
   "public-search": { limit: 30, windowMs: 60_000 },
   "public-stream": { limit: 45, windowMs: 60_000 },
-  "public-dash-segment": { limit: 300, windowMs: 60_000 },
+  "public-dash-segment": { limit: 900, windowMs: 60_000 },
 };
 
 const PUBLIC_CORS_HEADERS: Record<string, string> = {
