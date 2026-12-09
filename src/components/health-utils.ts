@@ -1,4 +1,8 @@
-import type { AccountProbeStatus, PublicSystemStatus } from "./types";
+import type {
+  AccountProbeStatus,
+  DedicatedRouteHealthStatus,
+  PublicSystemStatus,
+} from "./types";
 
 export interface StatusMeta {
   label: string;
@@ -9,35 +13,50 @@ export interface StatusMeta {
   isWarning: boolean;
 }
 
+export interface RouteStatusMeta {
+  label: string;
+  badgeClass: string;
+  dotClass: string;
+  textClass: string;
+  active: boolean;
+  offline: boolean;
+}
+
+export function formatShortVersion(version: string | null | undefined): string {
+  const raw = (version ?? "5.7.0").trim().replace(/^v/i, "");
+  const parts = raw.split(".");
+  if (parts.length >= 2 && parts[0] && parts[1]) {
+    return `v${parts[0]}.${parts[1]}`;
+  }
+  return raw ? `v${raw}` : "v5.7";
+}
+
 export function getAccountStatusMeta(status: AccountProbeStatus): StatusMeta {
   switch (status) {
     case "healthy":
       return {
         label: "Aktif",
-        badgeClass:
-          "bg-[var(--status-ok-bg)] text-[var(--status-ok-text)] border-[var(--status-ok-border)]",
-        dotClass: "bg-emerald-400",
-        strokeColor: "#34d399",
+        badgeClass: "bg-success-container text-on-success-container",
+        dotClass: "bg-success",
+        strokeColor: "var(--success)",
         isActive: true,
         isWarning: false,
       };
     case "rate_limited":
       return {
         label: "Rate Limit 429",
-        badgeClass:
-          "bg-[var(--status-warn-bg)] text-[var(--status-warn-text)] border-[var(--status-warn-border)]",
-        dotClass: "bg-amber-400",
-        strokeColor: "#fbbf24",
+        badgeClass: "bg-warning-container text-on-warning-container",
+        dotClass: "bg-warning",
+        strokeColor: "var(--warning)",
         isActive: false,
         isWarning: true,
       };
     case "expired":
       return {
         label: "Expired",
-        badgeClass:
-          "bg-[var(--status-err-bg)] text-[var(--status-err-text)] border-[var(--status-err-border)]",
-        dotClass: "bg-rose-400",
-        strokeColor: "#fb7185",
+        badgeClass: "bg-error-container text-on-error-container",
+        dotClass: "bg-error",
+        strokeColor: "var(--error)",
         isActive: false,
         isWarning: false,
       };
@@ -46,10 +65,9 @@ export function getAccountStatusMeta(status: AccountProbeStatus): StatusMeta {
     default:
       return {
         label: "Error",
-        badgeClass:
-          "bg-[var(--status-err-bg)] text-[var(--status-err-text)] border-[var(--status-err-border)]",
-        dotClass: "bg-rose-400",
-        strokeColor: "#fb7185",
+        badgeClass: "bg-error-container text-on-error-container",
+        dotClass: "bg-error",
+        strokeColor: "var(--error)",
         isActive: false,
         isWarning: false,
       };
@@ -70,36 +88,80 @@ export function getSystemStatusMeta(
     return {
       label: "Checking",
       badgeClass:
-        "bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-hairline)]",
-      dotClass: "bg-zinc-400",
+        "bg-surface-container-high text-on-surface-variant border border-outline-variant",
+      dotClass: "bg-outline",
       pulse: true,
     };
   }
   if (error || !status || status === "offline") {
     return {
       label: "Offline",
-      badgeClass:
-        "bg-[var(--status-err-bg)] text-[var(--status-err-text)] border-[var(--status-err-border)]",
-      dotClass: "bg-rose-400",
+      badgeClass: "bg-error-container text-on-error-container",
+      dotClass: "bg-error",
       pulse: false,
     };
   }
   if (status === "degraded") {
     return {
       label: "Degraded",
-      badgeClass:
-        "bg-[var(--status-warn-bg)] text-[var(--status-warn-text)] border-[var(--status-warn-border)]",
-      dotClass: "bg-amber-400",
+      badgeClass: "bg-warning-container text-on-warning-container",
+      dotClass: "bg-warning",
       pulse: false,
     };
   }
   return {
     label: "Operational",
-    badgeClass:
-      "bg-[var(--status-ok-bg)] text-[var(--status-ok-text)] border-[var(--status-ok-border)]",
-    dotClass: "bg-emerald-400",
+    badgeClass: "bg-success-container text-on-success-container",
+    dotClass: "bg-success",
     pulse: true,
   };
+}
+
+export function getRouteStatusMeta(
+  status: DedicatedRouteHealthStatus | undefined,
+  loading: boolean
+): RouteStatusMeta {
+  if (loading && !status) {
+    return {
+      label: "Checking",
+      badgeClass:
+        "bg-surface-container-high text-on-surface-variant border border-outline-variant",
+      dotClass: "bg-outline",
+      textClass: "text-on-surface-variant",
+      active: false,
+      offline: false,
+    };
+  }
+  switch (status) {
+    case "healthy":
+      return {
+        label: "Healthy",
+        badgeClass: "bg-success-container text-on-success-container",
+        dotClass: "bg-success",
+        textClass: "text-success",
+        active: true,
+        offline: false,
+      };
+    case "degraded":
+      return {
+        label: "Degraded",
+        badgeClass: "bg-warning-container text-on-warning-container",
+        dotClass: "bg-warning",
+        textClass: "text-warning",
+        active: false,
+        offline: false,
+      };
+    case "offline":
+    default:
+      return {
+        label: "Offline",
+        badgeClass: "bg-error-container text-on-error-container",
+        dotClass: "bg-error",
+        textClass: "text-error",
+        active: false,
+        offline: true,
+      };
+  }
 }
 
 export function formatCheckedAt(iso: string | null | undefined): string {

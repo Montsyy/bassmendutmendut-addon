@@ -2,16 +2,13 @@
 
 import { useState } from "react";
 import { AccountPoolHealth } from "./AccountPoolHealth";
-import { formatLatency } from "./health-utils";
+import { formatLatency, getRouteStatusMeta } from "./health-utils";
 import {
-  IconActivity,
   IconAlertCircle,
-  IconArchive,
-  IconMusic,
-  IconRadio,
+  IconBolt,
+  IconDns,
   IconRoute,
-  IconServer,
-  IconZap,
+  IconSpeed,
 } from "./icons";
 import { TidalPipelineDiagram } from "./TidalPipelineDiagram";
 import type {
@@ -24,48 +21,6 @@ interface PublicHealthDashboardProps {
   loading: boolean;
   error: string | null;
   onRefresh: () => void;
-}
-
-function getRouteBadgeMeta(
-  status: DedicatedRouteHealthStatus | undefined,
-  loading: boolean
-): {
-  label: string;
-  badgeClass: string;
-  dotClass: string;
-} {
-  if (loading && !status) {
-    return {
-      label: "Checking",
-      badgeClass:
-        "bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-hairline)]",
-      dotClass: "bg-zinc-400",
-    };
-  }
-  switch (status) {
-    case "healthy":
-      return {
-        label: "Healthy",
-        badgeClass:
-          "status-pill-gradient-ok bg-[var(--status-ok-bg)] text-[var(--status-ok-text)] border-[var(--status-ok-border)]",
-        dotClass: "status-dot status-dot-ok bg-emerald-400",
-      };
-    case "degraded":
-      return {
-        label: "Degraded",
-        badgeClass:
-          "status-pill-gradient-warn bg-[var(--status-warn-bg)] text-[var(--status-warn-text)] border-[var(--status-warn-border)]",
-        dotClass: "status-dot status-dot-warn bg-amber-400",
-      };
-    case "offline":
-    default:
-      return {
-        label: "Offline",
-        badgeClass:
-          "status-pill-gradient-err bg-[var(--status-err-bg)] text-[var(--status-err-text)] border-[var(--status-err-border)]",
-        dotClass: "status-dot status-dot-err bg-rose-400",
-      };
-  }
 }
 
 export function PublicHealthDashboard({
@@ -81,6 +36,8 @@ export function PublicHealthDashboard({
   const rateLimitedCount = data?.summary.rateLimitedCount ?? 0;
   const expiredCount = data?.summary.expiredCount ?? 0;
   const errorCount = data?.summary.errorCount ?? 0;
+  const timeoutMs = data?.pipeline.timeoutMs ?? 4000;
+  const region = data?.system.region ?? "sin1";
 
   const accountBreakdownParts: string[] = [];
   if (rateLimitedCount > 0) accountBreakdownParts.push(`${rateLimitedCount} 429`);
@@ -88,12 +45,12 @@ export function PublicHealthDashboard({
   if (errorCount > 0) accountBreakdownParts.push(`${errorCount} error`);
 
   const healthySubtext = !data
-    ? "Probing Tidal pool..."
+    ? "Memeriksa pool akun Tidal..."
     : totalAccounts === 0
-      ? "No accounts configured"
+      ? "Belum ada akun terkonfigurasi"
       : accountBreakdownParts.length > 0
         ? `Bypassed: ${accountBreakdownParts.join(", ")}`
-        : "All pool slots operational";
+        : "Semua slot pool beroperasi normal";
 
   const avgLatencyValue =
     data && totalAccounts > 0 && data.summary.avgLatencyMs > 0
@@ -116,24 +73,21 @@ export function PublicHealthDashboard({
       id: "tidal",
       lane: "Lane 1 · Primary",
       name: "Tidal Account Pool",
-      accentBar: "lane-accent-tidal",
-      barGrad: "var(--grad-tidal)",
-      icon: <IconRadio className="h-4 w-4 text-cyan-500" />,
       status: tidalRouteStatus,
       latencyMs:
         data && totalAccounts > 0 ? data.summary.avgLatencyMs : undefined,
-      modeLabel: `${healthyCount}/${totalAccounts} slots`,
+      budgetMs: timeoutMs,
+      modeLabel: `${healthyCount}/${totalAccounts} slot aktif`,
       detail: healthySubtext,
+      isMonoDetail: false,
     },
     {
       id: "netease",
       lane: "Lane 2 · Dedicated",
       name: "NetEase Non-VIP",
-      accentBar: "lane-accent-netease",
-      barGrad: "var(--grad-netease)",
-      icon: <IconMusic className="h-4 w-4 text-orange-500" />,
       status: neteaseRoute?.status,
       latencyMs: neteaseRoute?.latencyMs,
+      budgetMs: 3000,
       modeLabel: neteaseRoute
         ? neteaseRoute.mode === "custom-api"
           ? "Custom API"
@@ -142,182 +96,210 @@ export function PublicHealthDashboard({
       detail:
         neteaseRoute?.detail ||
         (loading
-          ? "Probing NetEase Non-VIP lane..."
-          : "Dedicated NetEase probe unavailable"),
+          ? "Memeriksa jalur NetEase Non-VIP..."
+          : "Status probe NetEase tidak tersedia"),
+      isMonoDetail: true,
     },
     {
       id: "archive",
       lane: "Lane 3 · Dedicated",
       name: "Internet Archive",
-      accentBar: "lane-accent-archive",
-      barGrad: "var(--grad-archive)",
-      icon: <IconArchive className="h-4 w-4 text-emerald-500" />,
       status: archiveRoute?.status,
       latencyMs: archiveRoute?.latencyMs,
+      budgetMs: 3000,
       modeLabel: "Archive.org Direct",
       detail:
         archiveRoute?.detail ||
         (loading
-          ? "Probing Internet Archive lane..."
-          : "Dedicated Archive probe unavailable"),
+          ? "Memeriksa jalur Internet Archive..."
+          : "Status probe Archive tidak tersedia"),
+      isMonoDetail: true,
     },
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-section">
       {error && (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-xl border border-[var(--status-err-border)] bg-[var(--status-err-bg)] px-4 py-3 text-sm text-[var(--status-err-text)]"
+          className="flex items-start gap-gutter-sm rounded-lg border border-error/40 bg-error-container px-gutter-md py-gutter-sm text-body-sm text-on-error-container"
         >
           <IconAlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
-      {/* Overview Stats Cards */}
-      <section aria-label="System overview metrics">
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="bento-card bento-accent-tidal p-4 pt-5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+      {/* Top KPI Metrics */}
+      <section
+        aria-label="Ringkasan metrik utama"
+        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md items-stretch"
+      >
+        <article className="h-full flex flex-col justify-between overflow-hidden rounded-lg bg-surface-container-low border border-outline-variant">
+          <div className="h-1 w-full bg-gradient-to-r from-primary-container via-primary to-success" />
+          <div className="flex-1 flex flex-col justify-between gap-gutter-sm p-gutter-lg">
+            <header className="flex items-center justify-between gap-gutter-sm">
+              <h2 className="font-label text-label-sm uppercase text-outline">
                 Healthy Accounts
-              </span>
-              <IconServer className="h-4 w-4 text-cyan-500" />
+              </h2>
+              <IconDns className="h-5 w-5 text-primary shrink-0" />
+            </header>
+            <div className="flex flex-col gap-gutter-xs">
+              <p className="font-headline text-headline-lg text-on-surface tabular-nums">
+                {data ? `${healthyCount} / ${totalAccounts} Aktif` : "--"}
+              </p>
+              <p className="font-body text-body-sm text-on-surface-variant">
+                {healthySubtext}
+              </p>
             </div>
-            <div className="text-gradient-tidal mt-2 font-mono text-xl font-semibold tabular-nums tracking-tight">
-              {data ? `${healthyCount} / ${totalAccounts} Aktif` : "--"}
-            </div>
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              {healthySubtext}
-            </p>
           </div>
+        </article>
 
-          <div className="bento-card bento-accent-sky p-4 pt-5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+        <article className="h-full flex flex-col justify-between overflow-hidden rounded-lg bg-surface-container-low border border-outline-variant">
+          <div className="h-1 w-full bg-gradient-to-r from-success via-primary-container to-secondary" />
+          <div className="flex-1 flex flex-col justify-between gap-gutter-sm p-gutter-lg">
+            <header className="flex items-center justify-between gap-gutter-sm">
+              <h2 className="font-label text-label-sm uppercase text-outline">
                 Avg API Latency
-              </span>
-              <IconActivity className="h-4 w-4 text-sky-500" />
+              </h2>
+              <IconSpeed className="h-5 w-5 text-primary shrink-0" />
+            </header>
+            <div className="flex flex-col gap-gutter-xs">
+              <p className="font-headline text-headline-lg text-on-surface tabular-nums">
+                {avgLatencyValue}
+              </p>
+              <p className="font-body text-body-sm text-on-surface-variant">
+                Edge region {region} (batas {timeoutMs} ms)
+              </p>
             </div>
-            <div className="text-gradient-brand mt-2 font-mono text-xl font-semibold tabular-nums tracking-tight">
-              {avgLatencyValue}
-            </div>
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              Edge region {data?.system.region ?? "sin1"} (
-              {data?.pipeline.timeoutMs ?? 4000}ms cap)
-            </p>
           </div>
+        </article>
 
-          <div className="bento-card bento-accent-warm p-4 pt-5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+        <article className="h-full flex flex-col justify-between overflow-hidden rounded-lg bg-surface-container-low border border-outline-variant">
+          <div className="h-1 w-full bg-gradient-to-r from-secondary via-primary-container to-tertiary-container" />
+          <div className="flex-1 flex flex-col justify-between gap-gutter-sm p-gutter-lg">
+            <header className="flex items-center justify-between gap-gutter-sm">
+              <h2 className="font-label text-label-sm uppercase text-outline">
                 Routing Strategy
-              </span>
-              <IconRoute className="h-4 w-4 text-orange-500" />
+              </h2>
+              <IconRoute className="h-5 w-5 text-primary shrink-0" />
+            </header>
+            <div className="flex flex-col gap-gutter-xs">
+              <p className="font-headline text-headline-md text-on-surface">
+                1 Unified Manifest
+              </p>
+              <p className="font-body text-body-sm text-on-surface-variant">
+                Tidal Round-Robin + NetEase &amp; Archive
+              </p>
             </div>
-            <div className="mt-2 text-base font-semibold tracking-tight text-[var(--text-primary)] sm:text-lg">
-              1 Unified Manifest
-            </div>
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              Tidal Round-Robin + NetEase Non-VIP &amp; Archive
-            </p>
           </div>
+        </article>
 
-          <div className="bento-card bento-accent-emerald p-4 pt-5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+        <article className="h-full flex flex-col justify-between overflow-hidden rounded-lg bg-surface-container-low border border-outline-variant">
+          <div className="h-1 w-full bg-gradient-to-r from-tertiary-container via-primary-container to-success" />
+          <div className="flex-1 flex flex-col justify-between gap-gutter-sm p-gutter-lg">
+            <header className="flex items-center justify-between gap-gutter-sm">
+              <h2 className="font-label text-label-sm uppercase text-outline">
                 Stream Mode
-              </span>
-              <IconZap className="h-4 w-4 text-emerald-500" />
+              </h2>
+              <IconBolt className="h-5 w-5 text-success shrink-0" />
+            </header>
+            <div className="flex flex-col gap-gutter-xs">
+              <p className="font-headline text-headline-lg text-on-surface">
+                Direct CDN
+              </p>
+              <p className="font-body text-body-sm text-on-surface-variant">
+                0-Byte Vercel Proxy, stateless
+              </p>
             </div>
-            <div className="text-gradient-archive mt-2 text-base font-semibold tracking-tight sm:text-lg">
-              Direct CDN / Zero-Proxy
-            </div>
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              0 Byte Vercel Proxy, stateless
-            </p>
           </div>
-        </div>
+        </article>
       </section>
 
-      {/* Dedicated Route Health Summary (Tidal, NetEase, Internet Archive) */}
-      <section aria-label="Dedicated lane health summary">
-        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
-          {dedicatedLaneCards.map((card) => {
-            const badge = getRouteBadgeMeta(card.status, loading);
-            const latencyPct =
-              card.latencyMs && card.latencyMs > 0
-                ? Math.min(100, Math.round((card.latencyMs / 1000) * 100))
-                : 0;
-            return (
-              <div
-                key={card.id}
-                className="card relative overflow-hidden p-4 pt-5"
-              >
-                <div
-                  aria-hidden="true"
-                  className={`lane-accent-bar ${card.accentBar} absolute inset-x-0 top-0`}
-                />
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)]">
-                      {card.icon}
-                    </span>
-                    <div className="min-w-0">
-                      <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                        {card.lane}
-                      </div>
-                      <h3 className="truncate text-sm font-semibold text-[var(--text-primary)]">
-                        {card.name}
-                      </h3>
-                    </div>
-                  </div>
+      {/* Lane Status Cards */}
+      <section
+        aria-label="Status tiap jalur"
+        className="grid grid-cols-1 md:grid-cols-3 gap-gutter-md items-stretch"
+      >
+        {dedicatedLaneCards.map((card) => {
+          const badge = getRouteStatusMeta(card.status, loading);
+          const hasLatency =
+            card.latencyMs !== undefined &&
+            card.latencyMs !== null &&
+            card.latencyMs > 0;
+          const latencyPct = hasLatency
+            ? Math.min(
+                100,
+                Math.max(6, Math.round(((card.latencyMs ?? 0) / card.budgetMs) * 100))
+              )
+            : 0;
+          const barFillClass = badge.active
+            ? "bg-primary-container"
+            : badge.offline
+              ? "bg-error"
+              : "bg-warning";
 
-                  <span
-                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium ${badge.badgeClass}`}
-                  >
-                    <span
-                      className={`h-1.5 w-1.5 rounded-full ${badge.dotClass}`}
-                      aria-hidden="true"
-                    />
-                    <span>{badge.label}</span>
+          return (
+            <article
+              key={card.id}
+              className="h-full flex flex-col justify-between gap-gutter-md p-gutter-lg rounded-lg bg-surface-container-low border border-outline-variant"
+            >
+              <header className="flex items-start justify-between gap-gutter-sm">
+                <div className="flex flex-col gap-gutter-xs min-w-0">
+                  <span className="font-label text-label-sm uppercase text-outline">
+                    {card.lane}
                   </span>
+                  <h2 className="font-title text-title-md text-on-surface truncate">
+                    {card.name}
+                  </h2>
                 </div>
+                <span
+                  role="status"
+                  className={`inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full shrink-0 font-label text-label-sm ${badge.badgeClass}`}
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full ${badge.dotClass}`}
+                    aria-hidden="true"
+                  />
+                  <span>{badge.label}</span>
+                </span>
+              </header>
 
-                <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2 font-mono text-xs">
-                  <span className="text-[var(--text-secondary)]">
+              <div className="flex flex-col gap-gutter-sm">
+                <div className="flex items-center justify-between gap-gutter-sm">
+                  <span className="font-body text-body-sm text-on-surface-variant">
                     {card.modeLabel}
                   </span>
-                  <span className="tabular-nums font-medium text-[var(--text-primary)]">
+                  <span className="font-mono text-mono-md text-on-surface tabular-nums">
                     {formatLatency(card.latencyMs)}
                   </span>
                 </div>
-
                 <div
-                  className="latency-bar mt-2"
+                  className="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden"
                   role="img"
                   aria-label={`Latensi ${card.name}: ${formatLatency(card.latencyMs)}`}
                 >
                   <div
-                    className="latency-bar-fill"
-                    style={{
-                      width: `${latencyPct}%`,
-                      background: card.barGrad,
-                    }}
+                    className={`h-full rounded-full transition-all duration-surface-enter ease-surface-enter ${barFillClass}`}
+                    style={{ width: `${latencyPct}%` }}
                   />
                 </div>
-
-                <p className="mt-2 truncate font-mono text-[11px] text-[var(--text-muted)]">
+                <p
+                  className={`truncate text-outline ${
+                    card.isMonoDetail
+                      ? "font-mono text-mono-sm"
+                      : "font-body text-body-sm"
+                  }`}
+                  title={card.detail}
+                >
                   {card.detail}
                 </p>
               </div>
-            );
-          })}
-        </div>
+            </article>
+          );
+        })}
       </section>
 
-      {/* Interactive Multi-Lane Direct Pipeline Visualizer */}
+      {/* Multi-Lane Direct Pipeline */}
       <TidalPipelineDiagram
         data={data}
         loading={loading}
@@ -325,7 +307,7 @@ export function PublicHealthDashboard({
         onSelectSlot={setSelectedSlot}
       />
 
-      {/* Public Account Pool Health Grid */}
+      {/* Account Pool Health */}
       <AccountPoolHealth
         data={data}
         loading={loading}

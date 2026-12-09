@@ -103,7 +103,7 @@ test("single unified BitChord manifest routes enforce isValidManifestToken and 4
   );
   assert.match(unifiedManifest, /tech\.mendut\.bassnyamendutmendut/);
   assert.match(unifiedManifest, /name:\s*"bassnyamendutmendut"/);
-  assert.match(unifiedManifest, /version:\s*"5\.5\.0"/);
+  assert.match(unifiedManifest, /version:\s*"5\.7\.0"/);
 });
 
 test("unified BitChord search and stream routes integrate Tidal, NetEase, and Archive", () => {

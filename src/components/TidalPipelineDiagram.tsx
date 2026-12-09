@@ -2,19 +2,12 @@
 
 import { useState } from "react";
 import {
+  formatCheckedAt,
   formatLatency,
   formatQualityTier,
   getAccountStatusMeta,
+  getRouteStatusMeta,
 } from "./health-utils";
-import {
-  IconArchive,
-  IconGlobe,
-  IconMusic,
-  IconRadio,
-  IconRoute,
-  IconServer,
-  IconZap,
-} from "./icons";
 import type {
   DedicatedRouteHealthStatus,
   PublicAccountHealth,
@@ -28,97 +21,78 @@ interface TidalPipelineDiagramProps {
   onSelectSlot: (slot: string | null) => void;
 }
 
-const ROW_HEIGHT = 64;
-const ROW_GAP = 10;
-const ROW_PITCH = ROW_HEIGHT + ROW_GAP;
-
-function getLaneStatusMeta(
-  status: DedicatedRouteHealthStatus | undefined,
-  loading: boolean
-): {
-  label: string;
-  badgeClass: string;
-  dotClass: string;
-  active: boolean;
-  offline: boolean;
-} {
-  if (loading && !status) {
-    return {
-      label: "Checking",
-      badgeClass:
-        "bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-hairline)]",
-      dotClass: "bg-zinc-400",
-      active: false,
-      offline: false,
-    };
-  }
-  switch (status) {
-    case "healthy":
-      return {
-        label: "Healthy",
-        badgeClass:
-          "bg-[var(--status-ok-bg)] text-[var(--status-ok-text)] border-[var(--status-ok-border)]",
-        dotClass: "bg-emerald-400",
-        active: true,
-        offline: false,
-      };
-    case "degraded":
-      return {
-        label: "Degraded",
-        badgeClass:
-          "bg-[var(--status-warn-bg)] text-[var(--status-warn-text)] border-[var(--status-warn-border)]",
-        dotClass: "bg-amber-400",
-        active: false,
-        offline: false,
-      };
-    case "offline":
-    default:
-      return {
-        label: "Offline",
-        badgeClass:
-          "bg-[var(--status-err-bg)] text-[var(--status-err-text)] border-[var(--status-err-border)]",
-        dotClass: "bg-rose-400",
-        active: false,
-        offline: true,
-      };
-  }
-}
-
-function HorizontalConnector({
+function FlowConnector({
   status,
+  orientation,
   highlighted = false,
   dimmed = false,
   gradientId,
   glowClass,
 }: {
   status: DedicatedRouteHealthStatus;
+  orientation: "horizontal" | "vertical";
   highlighted?: boolean;
   dimmed?: boolean;
-  /** ID gradasi SVG jalur (mis. "lane-grad-tidal") — dipakai saat jalur sehat. */
-  gradientId?: string;
-  /** Kelas glow jalur untuk animasi aliran. */
-  glowClass?: string;
+  gradientId: string;
+  glowClass: string;
 }) {
   const isHealthy = status === "healthy";
   const isDegraded = status === "degraded";
-  const stroke =
-    isHealthy && gradientId
-      ? `url(#${gradientId})`
-      : isHealthy
-        ? "var(--status-ok)"
-        : isDegraded
-          ? "var(--status-warn)"
-          : "var(--status-err)";
+  const stroke = isHealthy
+    ? `url(#${gradientId})`
+    : isDegraded
+      ? "var(--warning)"
+      : "var(--error)";
   const flowWidth = highlighted ? 2.5 : isHealthy ? 2 : 1.75;
   const flowClass = isHealthy
-    ? `animate-pipeline-flow ${glowClass ?? "pipeline-flow-active"}`
+    ? `animate-pipeline-flow ${glowClass}`
     : isDegraded
       ? "animate-pipeline-flow-degraded"
       : "";
 
+  if (orientation === "vertical") {
+    return (
+      <div
+        className="flex h-7 items-center justify-center transition-opacity duration-state-change ease-state-change"
+        style={{ opacity: dimmed ? 0.35 : 1 }}
+      >
+        <svg viewBox="0 0 20 28" className="h-7 w-5" aria-hidden="true">
+          <line
+            x1="10"
+            y1="0"
+            x2="10"
+            y2="22"
+            stroke="var(--outline-variant)"
+            strokeWidth="1.5"
+          />
+          <line
+            x1="10"
+            y1="0"
+            x2="10"
+            y2="22"
+            stroke={stroke}
+            strokeWidth={flowWidth}
+            strokeDasharray={isHealthy ? "5 5" : isDegraded ? "4 8" : "3 6"}
+            strokeOpacity={isHealthy ? 0.95 : isDegraded ? 0.72 : 0.42}
+            className={flowClass}
+          />
+          <path
+            d="M6 19 L10 25 L14 19"
+            fill="none"
+            stroke={stroke}
+            strokeWidth={highlighted ? 2.1 : 1.75}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeOpacity={isHealthy ? 0.95 : isDegraded ? 0.75 : 0.45}
+          />
+        </svg>
+      </div>
+    );
+  }
+
   return (
     <div
-      className="flex w-5 shrink-0 items-center justify-center transition-opacity duration-150 ease-out xl:w-7"
+      className="flex w-7 shrink-0 items-center justify-center transition-opacity duration-state-change ease-state-change"
       style={{ opacity: dimmed ? 0.35 : 1 }}
     >
       <svg
@@ -131,7 +105,7 @@ function HorizontalConnector({
           y1="10"
           x2="34"
           y2="10"
-          stroke="var(--border-hairline)"
+          stroke="var(--outline-variant)"
           strokeWidth="1.5"
         />
         <line
@@ -142,82 +116,11 @@ function HorizontalConnector({
           stroke={stroke}
           strokeWidth={flowWidth}
           strokeDasharray={isHealthy ? "6 6" : isDegraded ? "4 8" : "3 6"}
-          strokeOpacity={isHealthy ? 0.95 : isDegraded ? 0.72 : 0.38}
+          strokeOpacity={isHealthy ? 0.95 : isDegraded ? 0.72 : 0.42}
           className={flowClass}
         />
         <path
           d="M31 6 L37 10 L31 14"
-          fill="none"
-          stroke={stroke}
-          strokeWidth={highlighted ? 2.1 : 1.75}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeOpacity={isHealthy ? 0.95 : isDegraded ? 0.75 : 0.45}
-        />
-      </svg>
-    </div>
-  );
-}
-
-function VerticalConnector({
-  status,
-  highlighted = false,
-  dimmed = false,
-  gradientId,
-  glowClass,
-}: {
-  status: DedicatedRouteHealthStatus;
-  highlighted?: boolean;
-  dimmed?: boolean;
-  /** ID gradasi SVG jalur (mis. "lane-grad-tidal-v") — dipakai saat jalur sehat. */
-  gradientId?: string;
-  /** Kelas glow jalur untuk animasi aliran. */
-  glowClass?: string;
-}) {
-  const isHealthy = status === "healthy";
-  const isDegraded = status === "degraded";
-  const stroke =
-    isHealthy && gradientId
-      ? `url(#${gradientId})`
-      : isHealthy
-        ? "var(--status-ok)"
-        : isDegraded
-          ? "var(--status-warn)"
-          : "var(--status-err)";
-  const flowWidth = highlighted ? 2.5 : isHealthy ? 2 : 1.75;
-  const flowClass = isHealthy
-    ? `animate-pipeline-flow ${glowClass ?? "pipeline-flow-active"}`
-    : isDegraded
-      ? "animate-pipeline-flow-degraded"
-      : "";
-
-  return (
-    <div
-      className="flex h-7 items-center justify-center transition-opacity duration-150 ease-out"
-      style={{ opacity: dimmed ? 0.35 : 1 }}
-    >
-      <svg viewBox="0 0 20 28" className="h-7 w-5" aria-hidden="true">
-        <line
-          x1="10"
-          y1="0"
-          x2="10"
-          y2="22"
-          stroke="var(--border-hairline)"
-          strokeWidth="1.5"
-        />
-        <line
-          x1="10"
-          y1="0"
-          x2="10"
-          y2="22"
-          stroke={stroke}
-          strokeWidth={flowWidth}
-          strokeDasharray={isHealthy ? "5 5" : isDegraded ? "4 8" : "3 6"}
-          strokeOpacity={isHealthy ? 0.95 : isDegraded ? 0.72 : 0.38}
-          className={flowClass}
-        />
-        <path
-          d="M6 19 L10 25 L14 19"
           fill="none"
           stroke={stroke}
           strokeWidth={highlighted ? 2.1 : 1.75}
@@ -245,6 +148,8 @@ export function TidalPipelineDiagram({
   const hasHealthy = (data?.summary.healthyCount ?? 0) > 0;
   const isOffline = !data || data.system.status === "offline";
   const activeSlotIndex = data?.pipeline.activeSlotIndex ?? null;
+  const region = data?.system.region ?? "sin1";
+  const checkedAtLabel = formatCheckedAt(data?.system.checkedAt);
 
   const tidalLaneStatus: DedicatedRouteHealthStatus | undefined = !data
     ? undefined
@@ -253,13 +158,13 @@ export function TidalPipelineDiagram({
       : data.system.status === "degraded"
         ? "degraded"
         : "offline";
-  const tidalLaneMeta = getLaneStatusMeta(tidalLaneStatus, loading);
+  const tidalLaneMeta = getRouteStatusMeta(tidalLaneStatus, loading);
 
   const neteaseRoute = data?.dedicatedRoutes?.netease;
-  const neteaseMeta = getLaneStatusMeta(neteaseRoute?.status, loading);
+  const neteaseMeta = getRouteStatusMeta(neteaseRoute?.status, loading);
 
   const archiveRoute = data?.dedicatedRoutes?.archive;
-  const archiveMeta = getLaneStatusMeta(archiveRoute?.status, loading);
+  const archiveMeta = getRouteStatusMeta(archiveRoute?.status, loading);
 
   const effectiveNodeId =
     activeNodeId ?? pinnedNodeId ?? (selectedSlot ? `slot:${selectedSlot}` : null);
@@ -277,15 +182,15 @@ export function TidalPipelineDiagram({
     (neteaseRoute?.status === "healthy" ? 1 : 0) +
     (archiveRoute?.status === "healthy" ? 1 : 0);
 
-  const inspectedSlotName =
-    effectiveNodeId?.startsWith("slot:") ? effectiveNodeId.slice(5) : null;
+  const inspectedSlotName = effectiveNodeId?.startsWith("slot:")
+    ? effectiveNodeId.slice(5)
+    : null;
 
   const inspectedAccount: PublicAccountHealth | null =
     accounts.find((acc) => acc.slot === inspectedSlotName) ?? null;
 
   function getNodeProps(nodeId: string, laneId: string) {
     return {
-      tabIndex: 0,
       onMouseEnter: () => {
         setActiveNodeId(nodeId);
         setActiveLaneId(laneId);
@@ -317,171 +222,246 @@ export function TidalPipelineDiagram({
     };
   }
 
-  const slotCount = Math.max(accounts.length, 1);
-  const svgHeight = slotCount * ROW_PITCH - ROW_GAP;
-  const centerY = svgHeight / 2;
+  function renderNodeClass(nodeId: string) {
+    const isActive = effectiveNodeId === nodeId;
+    return `text-left min-h-[44px] flex flex-col justify-center gap-gutter-xs p-gutter-md rounded-md border transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+      isActive
+        ? "bg-surface-container-high border-primary ring-1 ring-primary/40"
+        : "bg-surface-container border-outline-variant hover:bg-surface-container-high"
+    }`;
+  }
 
-  const dedicatedLanes = [
-    {
-      id: "netease",
-      laneLabel: "Lane 2 · Dedicated",
-      title: "NetEase Non-VIP",
-      accentBar: "lane-accent-netease",
-      gradientId: "lane-grad-netease",
-      gradientIdV: "lane-grad-netease-v",
-      glowClass: "pipeline-flow-netease",
-      meta: neteaseMeta,
-      latencyMs: neteaseRoute?.latencyMs,
-      modeBadge: neteaseRoute
-        ? neteaseRoute.mode === "custom-api"
-          ? "Custom API"
-          : "Direct Client"
-        : null,
-      detail:
-        neteaseRoute?.detail ||
-        (loading
-          ? "Probing NetEase Non-VIP lane..."
-          : "Dedicated NetEase probe status unavailable."),
-      clientSub: "Dedicated NetEase source",
-      providerTitle: "NetEase Non-VIP",
-      providerSub: "Strict Non-VIP filter",
-      providerIcon: <IconMusic className="h-3.5 w-3.5 text-sky-400" />,
-      cdnTitle: "NetEase Direct CDN",
-      cdnSub: "FLAC / MP3 320kbps",
-    },
-    {
-      id: "archive",
-      laneLabel: "Lane 3 · Dedicated",
-      title: "Internet Archive",
-      accentBar: "lane-accent-archive",
-      gradientId: "lane-grad-archive",
-      gradientIdV: "lane-grad-archive-v",
-      glowClass: "pipeline-flow-archive",
-      meta: archiveMeta,
-      latencyMs: archiveRoute?.latencyMs,
-      modeBadge: "Public Audio",
-      detail:
-        archiveRoute?.detail ||
-        (loading
-          ? "Probing Internet Archive lane..."
-          : "Dedicated Archive probe status unavailable."),
-      clientSub: "Dedicated Archive source",
-      providerTitle: "Internet Archive",
-      providerSub: "Archive.org metadata",
-      providerIcon: <IconArchive className="h-3.5 w-3.5 text-emerald-500" />,
-      cdnTitle: "Archive.org Direct CDN",
-      cdnSub: "24-bit FLAC / MP3 / Ogg",
-    },
-  ];
+  const neteaseStatus: DedicatedRouteHealthStatus = neteaseMeta.active
+    ? "healthy"
+    : neteaseMeta.offline
+      ? "offline"
+      : "degraded";
+
+  const archiveStatus: DedicatedRouteHealthStatus = archiveMeta.active
+    ? "healthy"
+    : archiveMeta.offline
+      ? "offline"
+      : "degraded";
+
+  const lanesCountClass =
+    operationalLanesCount === 3
+      ? "text-success"
+      : operationalLanesCount > 0
+        ? "text-warning"
+        : "text-error";
+
+  function renderInspectorSummary() {
+    if (inspectedAccount) {
+      const slotMeta = getAccountStatusMeta(inspectedAccount.status);
+      return `${inspectedAccount.slot} (${inspectedAccount.countryCode}) · Status: ${slotMeta.label} · Tier: ${formatQualityTier(inspectedAccount.tier)} · Latency: ${formatLatency(inspectedAccount.latencyMs)} · ${inspectedAccount.detail}`;
+    }
+
+    switch (effectiveNodeId) {
+      case "bitchord":
+        return `BitChord · Primary source host · Region ${region} · Status: ${tidalLaneMeta.label}`;
+      case "vercel-edge":
+        return `Vercel Edge (${region}) · Pool router & MPD · Failover cap: ${data?.pipeline.timeoutMs ?? 4000} ms · Checked: ${checkedAtLabel}`;
+      case "direct-cdn":
+        return `Tidal Direct CDN · FLAC / Hi-Res origin · 0-Byte Proxy · Avg Latency: ${formatLatency(data?.summary.avgLatencyMs)}`;
+      case "netease-provider":
+        return `NetEase Non-VIP · ${neteaseRoute?.mode === "custom-api" ? "Custom API" : "Direct Client"} · Status: ${neteaseMeta.label} · Latency: ${formatLatency(neteaseRoute?.latencyMs)} · ${neteaseRoute?.detail ?? "Checking"}`;
+      case "netease-cdn":
+        return `NetEase Direct CDN · FLAC / MP3 320kbps · 0-Byte Proxy · Latency: ${formatLatency(neteaseRoute?.latencyMs)}`;
+      case "archive-provider":
+        return `Internet Archive · Archive.org metadata · Status: ${archiveMeta.label} · Latency: ${formatLatency(archiveRoute?.latencyMs)} · ${archiveRoute?.detail ?? "Checking"}`;
+      case "archive-cdn":
+        return `Archive.org Direct CDN · 24-bit FLAC / MP3 / Ogg · 0-Byte Proxy · Latency: ${formatLatency(archiveRoute?.latencyMs)}`;
+      default:
+        return "Pilih salah satu node di atas untuk melihat detail latensi dan status jalur.";
+    }
+  }
+
+  const slotButtons =
+    accounts.length === 0 ? (
+      <div className="flex min-h-[44px] items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm rounded-md border border-dashed border-error/50 bg-error-container text-on-error-container">
+        <span className="font-label text-label-sm">
+          {loading ? "Memeriksa pool akun..." : "0 Akun Terkonfigurasi"}
+        </span>
+        <span className="font-mono text-mono-sm">Offline</span>
+      </div>
+    ) : (
+      accounts.map((account, idx) => {
+        const meta = getAccountStatusMeta(account.status);
+        const isNext = idx === activeSlotIndex;
+        const slotNodeId = `slot:${account.slot}`;
+        const isActive = effectiveNodeId === slotNodeId;
+
+        return (
+          <button
+            key={account.slot}
+            type="button"
+            onMouseEnter={() => {
+              setActiveNodeId(slotNodeId);
+              setActiveLaneId("lane-1");
+            }}
+            onMouseLeave={() => {
+              setActiveNodeId(null);
+              setActiveLaneId(null);
+            }}
+            onFocus={() => {
+              setActiveNodeId(slotNodeId);
+              setActiveLaneId("lane-1");
+            }}
+            onBlur={() => {
+              setActiveNodeId(null);
+              setActiveLaneId(null);
+            }}
+            onClick={() => {
+              const next = selectedSlot === account.slot ? null : account.slot;
+              onSelectSlot(next);
+              setPinnedNodeId(next ? slotNodeId : null);
+              setPinnedLaneId(next ? "lane-1" : null);
+            }}
+            aria-pressed={selectedSlot === account.slot}
+            className={`text-left min-h-[44px] flex items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm rounded-md border transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+              isActive
+                ? "bg-surface-container-high border-primary ring-1 ring-primary/40"
+                : "bg-surface-container border-outline-variant hover:bg-surface-container-high"
+            }`}
+          >
+            <div className="flex flex-wrap items-center gap-gutter-xs min-w-0">
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 ${meta.dotClass}`}
+                aria-hidden="true"
+              />
+              <span className="font-label text-label-lg text-on-surface">
+                {account.slot}
+              </span>
+              <span className="font-label text-label-sm text-outline truncate">
+                {account.countryCode} ·{" "}
+                {isNext ? "Next" : formatQualityTier(account.tier)}
+              </span>
+            </div>
+            <span className="font-mono text-mono-sm text-on-surface-variant tabular-nums shrink-0">
+              {formatLatency(account.latencyMs)}
+            </span>
+          </button>
+        );
+      })
+    );
 
   return (
     <section
-      aria-labelledby="pipeline-visualizer-heading"
-      className="card relative p-5 sm:p-6"
+      aria-labelledby="pipeline-heading"
+      className="flex flex-col gap-gutter-lg p-gutter-lg rounded-lg bg-surface-container-low border border-outline-variant"
     >
-      {/* Definisi gradasi jalur (Lane 1: cyan->blue->indigo, Lane 2: orange->crimson, Lane 3: emerald->teal) */}
+      {/* Gradient defs for animated SVG pipeline connectors */}
       <svg width="0" height="0" className="absolute" aria-hidden="true">
         <defs>
-          <linearGradient id="lane-grad-tidal" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stopColor="#06B6D4" />
-            <stop offset="55%" stopColor="#3B82F6" />
-            <stop offset="100%" stopColor="#6366F1" />
+          <linearGradient id="stitch-grad-tidal" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="var(--primary-container)" />
+            <stop offset="55%" stopColor="var(--primary)" />
+            <stop offset="100%" stopColor="var(--success)" />
           </linearGradient>
-          <linearGradient id="lane-grad-tidal-v" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#06B6D4" />
-            <stop offset="55%" stopColor="#3B82F6" />
-            <stop offset="100%" stopColor="#6366F1" />
+          <linearGradient id="stitch-grad-tidal-v" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="var(--primary-container)" />
+            <stop offset="55%" stopColor="var(--primary)" />
+            <stop offset="100%" stopColor="var(--success)" />
           </linearGradient>
-          <linearGradient id="lane-grad-netease" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stopColor="#FF6B00" />
-            <stop offset="100%" stopColor="#E11D48" />
+          <linearGradient id="stitch-grad-netease" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="var(--tertiary-container)" />
+            <stop offset="100%" stopColor="var(--primary-container)" />
           </linearGradient>
-          <linearGradient id="lane-grad-netease-v" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#FF6B00" />
-            <stop offset="100%" stopColor="#E11D48" />
+          <linearGradient id="stitch-grad-netease-v" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="var(--tertiary-container)" />
+            <stop offset="100%" stopColor="var(--primary-container)" />
           </linearGradient>
-          <linearGradient id="lane-grad-archive" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stopColor="#10B981" />
-            <stop offset="100%" stopColor="#0D9488" />
+          <linearGradient id="stitch-grad-archive" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="var(--success)" />
+            <stop offset="100%" stopColor="var(--primary-container)" />
           </linearGradient>
-          <linearGradient id="lane-grad-archive-v" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#10B981" />
-            <stop offset="100%" stopColor="#0D9488" />
+          <linearGradient id="stitch-grad-archive-v" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="var(--success)" />
+            <stop offset="100%" stopColor="var(--primary-container)" />
           </linearGradient>
         </defs>
       </svg>
-      <div className="flex flex-col gap-3 border-b border-[var(--border-hairline)] pb-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
+
+      <header className="flex flex-wrap items-start justify-between gap-gutter-md">
+        <div className="flex flex-col gap-gutter-xs">
+          <div className="flex flex-wrap items-center gap-gutter-sm">
             <h2
-              id="pipeline-visualizer-heading"
-              className="text-base font-semibold tracking-tight text-[var(--text-primary)]"
+              id="pipeline-heading"
+              className="font-headline text-headline-md text-on-surface"
             >
               Multi-Lane Direct Pipeline
             </h2>
-            <span className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
-              {data?.system.region ?? "sin1"}
+            <span className="inline-flex items-center px-gutter-sm py-gutter-xs rounded-md bg-surface-container-high text-on-surface-variant border border-outline-variant font-mono text-mono-sm">
+              {region}
             </span>
-            <span className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-muted)]">
+            <span className="inline-flex items-center px-gutter-sm py-gutter-xs rounded-md bg-surface-container-high text-on-surface-variant border border-outline-variant font-label text-label-sm">
               1 Unified Manifest
             </span>
           </div>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            A single unified BitChord manifest queries Tidal, NetEase Non-VIP,
-            and Internet Archive in parallel and streams audio directly from
-            each upstream CDN with 0-byte proxy.
+          <p className="font-body text-body-sm text-on-surface-variant max-w-prose">
+            Satu manifest BitChord melakukan query paralel ke Tidal, NetEase
+            Non-VIP, dan Internet Archive, lalu mengalirkan audio langsung dari
+            CDN upstream.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--text-muted)]">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="status-dot status-dot-ok h-2 w-2 rounded-full bg-emerald-400" />
-            <span>Healthy / Active</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="status-dot status-dot-warn h-2 w-2 rounded-full bg-amber-400" />
-            <span>429 / Degraded</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="status-dot status-dot-err h-2 w-2 rounded-full bg-rose-400" />
-            <span>Offline / Error</span>
-          </span>
+        <div className="flex flex-wrap items-center gap-gutter-md">
+          <div className="flex items-center gap-gutter-xs">
+            <span
+              className="w-2 h-2 rounded-full bg-success"
+              aria-hidden="true"
+            />
+            <span className="font-label text-label-sm text-on-surface-variant">
+              Healthy / Active
+            </span>
+          </div>
+          <div className="flex items-center gap-gutter-xs">
+            <span
+              className="w-2 h-2 rounded-full bg-warning"
+              aria-hidden="true"
+            />
+            <span className="font-label text-label-sm text-on-surface-variant">
+              429 / Degraded
+            </span>
+          </div>
+          <div className="flex items-center gap-gutter-xs">
+            <span className="w-2 h-2 rounded-full bg-error" aria-hidden="true" />
+            <span className="font-label text-label-sm text-on-surface-variant">
+              Offline / Error
+            </span>
+          </div>
         </div>
-      </div>
+      </header>
 
-      {/* Lane 1 (Primary): BitChord -> Tidal Account Pool -> Tidal Direct CDN */}
+      {/* Lane 1 Pipeline */}
       <div
-        className="relative mt-5 overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-page)]/45 p-4 pt-5 transition-opacity duration-150 ease-out sm:p-5 sm:pt-6"
+        className="flex flex-col gap-gutter-md p-gutter-md rounded-md bg-surface-container-lowest border border-outline-variant transition-opacity duration-state-change ease-state-change"
         style={{
-          opacity: effectiveLaneId && effectiveLaneId !== "lane-1" ? 0.35 : 1,
+          opacity: effectiveLaneId && effectiveLaneId !== "lane-1" ? 0.45 : 1,
         }}
       >
-        <div
-          aria-hidden="true"
-          className="lane-accent-bar lane-accent-tidal absolute inset-x-0 top-0"
-        />
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--text-primary)]">
+        <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
+          <div className="flex flex-wrap items-center gap-gutter-sm">
+            <span className="font-label text-label-sm uppercase text-outline">
               Lane 1 · Primary
             </span>
-            <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+            <span className="font-title text-title-md text-on-surface">
               Tidal Account Pool
-            </h3>
-            <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
+            </span>
+            <span className="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-md bg-surface-container text-on-surface-variant border border-outline-variant">
               Round-Robin + 4s Failover
             </span>
           </div>
-
-          <div className="flex items-center gap-2.5">
-            <span className="font-mono text-xs tabular-nums text-[var(--text-secondary)]">
+          <div className="flex items-center gap-gutter-sm">
+            <span className="font-mono text-mono-sm text-on-surface-variant tabular-nums">
               {formatLatency(data?.summary.avgLatencyMs)}
             </span>
             <span
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium ${tidalLaneMeta.badgeClass}`}
+              role="status"
+              className={`inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full font-label text-label-sm ${tidalLaneMeta.badgeClass}`}
             >
               <span
-                className={`h-1.5 w-1.5 rounded-full ${tidalLaneMeta.dotClass}`}
+                className={`w-2 h-2 rounded-full ${tidalLaneMeta.dotClass}`}
                 aria-hidden="true"
               />
               <span>{tidalLaneMeta.label}</span>
@@ -489,870 +469,358 @@ export function TidalPipelineDiagram({
           </div>
         </div>
 
-        {/* Desktop Horizontal Lane 1 */}
-        <div className="mt-5 hidden lg:block">
-          <div className="flex items-center">
-            {/* Node 1: BitChord */}
-            <div className="w-[126px] shrink-0 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] p-3 xl:w-[138px]">
-              <div className="flex items-center gap-2 text-[var(--text-primary)]">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-                  <IconRadio className="h-3.5 w-3.5 text-emerald-400" />
-                </span>
-                <span className="text-xs font-semibold tracking-tight">
-                  BitChord
-                </span>
-              </div>
-              <p className="mt-2 font-mono text-[11px] leading-snug text-[var(--text-muted)]">
-                Primary source host
-              </p>
-            </div>
-
-            <HorizontalConnector
-              status={lane1ConnectorStatus}
-              highlighted={effectiveLaneId === "lane-1"}
-              gradientId="lane-grad-tidal"
-              glowClass="pipeline-flow-tidal"
-            />
-
-            {/* Node 2: Vercel Edge */}
-            <div
-              {...getNodeProps("vercel-edge", "lane-1")}
-              role="button"
-              className={`w-[138px] shrink-0 cursor-pointer rounded-xl border p-3 transition-all duration-150 ease-out focus:outline-none focus:ring-2 focus:ring-sky-400/50 xl:w-[150px] ${
-                effectiveNodeId === "vercel-edge"
-                  ? "node-gradient-active pipeline-node-active border-[var(--border-strong)] bg-[var(--bg-surface)] ring-1 ring-sky-400/30"
-                  : "border-[var(--border-hairline)] bg-[var(--bg-subtle)] hover:border-[var(--border-strong)]"
-              }`}
-            >
-              <div className="flex items-center gap-2 text-[var(--text-primary)]">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-                  <IconServer className="h-3.5 w-3.5 text-sky-400" />
-                </span>
-                <span className="text-xs font-semibold tracking-tight">
-                  Vercel Edge ({data?.system.region ?? "sin1"})
-                </span>
-              </div>
-              <p className="mt-2 font-mono text-[11px] leading-snug text-[var(--text-muted)]">
-                Pool router &amp; MPD
-              </p>
-            </div>
-
-            <HorizontalConnector
-              status={lane1ConnectorStatus}
-              highlighted={effectiveLaneId === "lane-1"}
-              gradientId="lane-grad-tidal"
-              glowClass="pipeline-flow-tidal"
-            />
-
-            {/* Node 3: Tidal Account Pool Fan-Out / Fan-In */}
-            <div className="flex min-w-0 flex-1 items-center">
-              <div className="w-[126px] shrink-0 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3 xl:w-[138px]">
-                <div className="flex items-center gap-2 text-[var(--text-primary)]">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-                    <IconRoute className="h-3.5 w-3.5 text-emerald-400" />
-                  </span>
-                  <span className="text-xs font-semibold tracking-tight">
-                    Tidal Account Pool
-                  </span>
-                </div>
-                <p className="mt-2 font-mono text-[11px] leading-snug text-[var(--text-muted)]">
-                  {accounts.length} slot{accounts.length === 1 ? "" : "s"}
-                </p>
-              </div>
-
-              <svg
-                viewBox={`0 0 48 ${svgHeight}`}
-                style={{ height: `${svgHeight}px` }}
-                className="w-6 shrink-0 xl:w-8"
-                preserveAspectRatio="none"
-                aria-hidden="true"
-              >
-                {accounts.length === 0 ? (
-                  <path
-                    d={`M 0 ${centerY} C 24 ${centerY}, 24 ${centerY}, 48 ${centerY}`}
-                    fill="none"
-                    stroke="#fb7185"
-                    strokeWidth="1.75"
-                    strokeDasharray="4 4"
-                    strokeOpacity={0.55}
-                  />
-                ) : (
-                  accounts.map((account, idx) => {
-                    const targetY = idx * ROW_PITCH + ROW_HEIGHT / 2;
-                    const meta = getAccountStatusMeta(account.status);
-                    const isSlotHighlighted = inspectedSlotName === account.slot;
-                    const isSlotDimmed =
-                      Boolean(inspectedSlotName) && !isSlotHighlighted;
-                    const pathD = `M 0 ${centerY} C 24 ${centerY}, 24 ${targetY}, 48 ${targetY}`;
-                    const flowClass = meta.isActive
-                      ? "animate-pipeline-flow pipeline-flow-tidal"
-                      : meta.isWarning
-                        ? "animate-pipeline-flow-degraded"
-                        : "";
-                    return (
-                      <g
-                        key={account.slot}
-                        className="transition-opacity duration-150 ease-out"
-                        style={{ opacity: isSlotDimmed ? 0.35 : 1 }}
-                      >
-                        <path
-                          d={pathD}
-                          fill="none"
-                          stroke="var(--border-hairline)"
-                          strokeWidth={1.5}
-                        />
-                        <path
-                          d={pathD}
-                          fill="none"
-                          stroke={
-                            meta.isActive
-                              ? "url(#lane-grad-tidal)"
-                              : meta.strokeColor
-                          }
-                          strokeWidth={
-                            isSlotHighlighted
-                              ? 2.75
-                              : meta.isActive
-                                ? 2
-                                : 1.5
-                          }
-                          strokeDasharray={
-                            meta.isActive
-                              ? "6 6"
-                              : meta.isWarning
-                                ? "4 8"
-                                : "3 6"
-                          }
-                          strokeOpacity={
-                            meta.isActive ? 0.92 : meta.isWarning ? 0.48 : 0.35
-                          }
-                          className={flowClass}
-                        />
-                      </g>
-                    );
-                  })
-                )}
-              </svg>
-
-              {/* Account Pool Branches */}
-              <div className="min-w-[230px] flex-1 space-y-2.5">
-                {accounts.length === 0 ? (
-                  <div
-                    style={{ height: `${ROW_HEIGHT}px` }}
-                    className="flex items-center justify-between rounded-xl border border-dashed border-[var(--status-err-border)] bg-[var(--status-err-bg)] px-3.5"
-                  >
-                    <span className="font-mono text-xs font-medium text-[var(--status-err-text)]">
-                      {loading ? "Probing account pool..." : "0 Accounts Configured"}
-                    </span>
-                    <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                      Offline
-                    </span>
-                  </div>
-                ) : (
-                  accounts.map((account, idx) => {
-                    const meta = getAccountStatusMeta(account.status);
-                    const isPrimary = idx === activeSlotIndex;
-                    const isInspected = inspectedSlotName === account.slot;
-                    const isSlotDimmed =
-                      Boolean(inspectedSlotName) && !isInspected;
-                    const slotNodeId = `slot:${account.slot}`;
-                    return (
-                      <button
-                        key={account.slot}
-                        type="button"
-                        onMouseEnter={() => {
-                          setActiveNodeId(slotNodeId);
-                          setActiveLaneId("lane-1");
-                        }}
-                        onMouseLeave={() => {
-                          setActiveNodeId(null);
-                          setActiveLaneId(null);
-                        }}
-                        onFocus={() => {
-                          setActiveNodeId(slotNodeId);
-                          setActiveLaneId("lane-1");
-                        }}
-                        onBlur={() => {
-                          setActiveNodeId(null);
-                          setActiveLaneId(null);
-                        }}
-                        onClick={() => {
-                          const next =
-                            selectedSlot === account.slot ? null : account.slot;
-                          onSelectSlot(next);
-                          setPinnedNodeId(next ? slotNodeId : null);
-                          setPinnedLaneId(next ? "lane-1" : null);
-                        }}
-                        style={{
-                          height: `${ROW_HEIGHT}px`,
-                          opacity: isSlotDimmed ? 0.35 : undefined,
-                        }}
-                        aria-pressed={selectedSlot === account.slot}
-                        className={`flex w-full flex-col justify-center rounded-xl border px-3 py-2 text-left transition-all duration-150 ease-out focus:outline-none focus:ring-2 focus:ring-emerald-400/50 ${
-                          isInspected
-                            ? "node-gradient-active pipeline-node-active border-[var(--border-strong)] bg-[var(--bg-surface)] ring-1 ring-emerald-400/30"
-                            : meta.isActive
-                              ? "border-[var(--border-hairline)] bg-[var(--bg-subtle)] hover:border-[var(--border-strong)]"
-                              : "border-[var(--border-hairline)] bg-[var(--bg-subtle)]/70 opacity-75 hover:opacity-100"
-                        }`}
-                      >
-                        <div className="flex w-full items-center justify-between gap-2">
-                          <div className="flex min-w-0 items-center gap-2">
-                            <span
-                              className={`h-2 w-2 shrink-0 rounded-full ${meta.dotClass}`}
-                              aria-hidden="true"
-                            />
-                            <span className="shrink-0 whitespace-nowrap font-mono text-xs font-semibold text-[var(--text-primary)]">
-                              {account.slot}
-                            </span>
-                            <span className="shrink-0 rounded border border-[var(--border-hairline)] bg-[var(--bg-page)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
-                              {account.countryCode}
-                            </span>
-                          </div>
-
-                          <span
-                            className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 font-mono text-[10px] font-medium ${meta.badgeClass}`}
-                          >
-                            {meta.label}
-                          </span>
-                        </div>
-
-                        <div className="mt-1 flex w-full items-center justify-between gap-2 pl-4">
-                          <div className="flex min-w-0 items-center gap-1.5">
-                            {isPrimary ? (
-                              <span className="shrink-0 rounded border border-[var(--status-ok-border)] bg-[var(--status-ok-bg)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--status-ok-text)]">
-                                Next
-                              </span>
-                            ) : (
-                              <span className="truncate font-mono text-[10px] text-[var(--text-muted)]">
-                                {formatQualityTier(account.tier)}
-                              </span>
-                            )}
-                          </div>
-                          <span className="shrink-0 font-mono text-[11px] tabular-nums text-[var(--text-secondary)]">
-                            {formatLatency(account.latencyMs)}
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  })
-                )}
-              </div>
-
-              <svg
-                viewBox={`0 0 48 ${svgHeight}`}
-                style={{ height: `${svgHeight}px` }}
-                className="w-6 shrink-0 xl:w-8"
-                preserveAspectRatio="none"
-                aria-hidden="true"
-              >
-                {accounts.length === 0 ? (
-                  <path
-                    d={`M 0 ${centerY} C 24 ${centerY}, 24 ${centerY}, 48 ${centerY}`}
-                    fill="none"
-                    stroke="#fb7185"
-                    strokeWidth="1.75"
-                    strokeDasharray="4 4"
-                    strokeOpacity={0.55}
-                  />
-                ) : (
-                  accounts.map((account, idx) => {
-                    const sourceY = idx * ROW_PITCH + ROW_HEIGHT / 2;
-                    const meta = getAccountStatusMeta(account.status);
-                    const isSlotHighlighted = inspectedSlotName === account.slot;
-                    const isSlotDimmed =
-                      Boolean(inspectedSlotName) && !isSlotHighlighted;
-                    const pathD = `M 0 ${sourceY} C 24 ${sourceY}, 24 ${centerY}, 48 ${centerY}`;
-                    const flowClass = meta.isActive
-                      ? "animate-pipeline-flow pipeline-flow-tidal"
-                      : meta.isWarning
-                        ? "animate-pipeline-flow-degraded"
-                        : "";
-                    return (
-                      <g
-                        key={account.slot}
-                        className="transition-opacity duration-150 ease-out"
-                        style={{ opacity: isSlotDimmed ? 0.35 : 1 }}
-                      >
-                        <path
-                          d={pathD}
-                          fill="none"
-                          stroke="var(--border-hairline)"
-                          strokeWidth={1.5}
-                        />
-                        <path
-                          d={pathD}
-                          fill="none"
-                          stroke={
-                            meta.isActive
-                              ? "url(#lane-grad-tidal)"
-                              : meta.strokeColor
-                          }
-                          strokeWidth={
-                            isSlotHighlighted
-                              ? 2.75
-                              : meta.isActive
-                                ? 2
-                                : 1.5
-                          }
-                          strokeDasharray={
-                            meta.isActive
-                              ? "6 6"
-                              : meta.isWarning
-                                ? "4 8"
-                                : "3 6"
-                          }
-                          strokeOpacity={
-                            meta.isActive ? 0.92 : meta.isWarning ? 0.48 : 0.35
-                          }
-                          className={flowClass}
-                        />
-                      </g>
-                    );
-                  })
-                )}
-              </svg>
-            </div>
-
-            {/* Node 4: Tidal Direct CDN */}
-            <div
-              {...getNodeProps("direct-cdn", "lane-1")}
-              role="button"
-              className={`w-[136px] shrink-0 cursor-pointer rounded-xl border p-3 transition-all duration-150 ease-out focus:outline-none focus:ring-2 focus:ring-emerald-400/50 xl:w-[150px] ${
-                effectiveNodeId === "direct-cdn"
-                  ? "node-gradient-active pipeline-node-active border-[var(--border-strong)] bg-[var(--bg-surface)] ring-1 ring-emerald-400/30"
-                  : "border-[var(--border-strong)] bg-[var(--bg-subtle)] hover:border-[var(--border-strong)]"
-              }`}
-            >
-              <div className="flex items-center gap-2 text-[var(--text-primary)]">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-                  <IconZap className="h-3.5 w-3.5 text-emerald-400" />
-                </span>
-                <span className="text-xs font-semibold tracking-tight">
-                  Tidal Direct CDN
-                </span>
-              </div>
-              <p className="mt-2 font-mono text-[11px] leading-snug text-[var(--text-muted)]">
-                FLAC / Hi-Res origin
-              </p>
-            </div>
-          </div>
-
-          {/* Direct Return Path: Tidal Direct CDN -> BitChord */}
-          <div className="relative mt-2 px-[64px] xl:px-[72px]">
-            <svg
-              viewBox="0 0 800 44"
-              className="h-11 w-full overflow-visible"
-              preserveAspectRatio="none"
-              aria-hidden="true"
-            >
-              <path
-                d="M 800 0 L 800 22 Q 800 30 792 30 L 8 30 Q 0 30 0 22 L 0 4"
-                fill="none"
-                stroke="var(--border-hairline)"
-                strokeWidth="1.5"
-              />
-              <path
-                d="M 800 0 L 800 22 Q 800 30 792 30 L 8 30 Q 0 30 0 22 L 0 4"
-                fill="none"
-                stroke={
-                  hasHealthy
-                    ? "url(#lane-grad-tidal)"
-                    : isOffline
-                      ? "var(--status-err)"
-                      : "var(--status-warn)"
-                }
-                strokeWidth={effectiveNodeId === "direct-cdn" ? 2.5 : 2}
-                strokeDasharray={hasHealthy ? "6 6" : isOffline ? "3 6" : "4 8"}
-                strokeOpacity={hasHealthy ? 0.9 : isOffline ? 0.35 : 0.65}
-                className={
-                  hasHealthy
-                    ? "animate-pipeline-flow-reverse pipeline-flow-tidal"
-                    : isOffline
-                      ? ""
-                      : "animate-pipeline-flow-degraded"
-                }
-              />
-              <path
-                d="M -5 10 L 0 2 L 5 10"
-                fill="none"
-                stroke={
-                  hasHealthy
-                    ? "url(#lane-grad-tidal)"
-                    : isOffline
-                      ? "var(--status-err)"
-                      : "var(--status-warn)"
-                }
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeOpacity={hasHealthy ? 0.95 : 0.5}
-              />
-            </svg>
-            <div className="pointer-events-none absolute inset-x-0 top-[18px] flex justify-center">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--status-ok-border)] bg-[var(--bg-page)] px-3 py-1 font-mono text-[11px] font-medium text-[var(--status-ok-text)] shadow-sm">
-                <IconZap className="h-3 w-3" />
-                <span>Direct CDN (0B Proxy)</span>
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Mobile Vertical Lane 1 */}
-        <div className="mt-4 lg:hidden">
-          <div className="flex flex-col items-stretch">
-            <div className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] p-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <IconRadio className="h-4 w-4 text-emerald-400" />
-                  <span className="text-sm font-semibold text-[var(--text-primary)]">
-                    BitChord
-                  </span>
-                </div>
-                <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                  Primary source
-                </span>
-              </div>
-            </div>
-
-            <VerticalConnector
-              status={lane1ConnectorStatus}
-              highlighted={effectiveLaneId === "lane-1"}
-              gradientId="lane-grad-tidal-v"
-              glowClass="pipeline-flow-tidal"
-            />
-
-            {/* Mobile Tidal Account Pool Branches */}
-            <div className="space-y-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-page)]/60 p-3">
-              <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
-                <span>Tidal Account Pool</span>
-                <span className="font-mono">{accounts.length} slots</span>
-              </div>
-              {accounts.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-[var(--status-err-border)] bg-[var(--status-err-bg)] px-3 py-2.5 font-mono text-xs text-[var(--status-err-text)]">
-                  {loading ? "Probing account pool..." : "0 Accounts Configured"}
-                </div>
-              ) : (
-                accounts.map((account, idx) => {
-                  const meta = getAccountStatusMeta(account.status);
-                  const isPrimary = idx === activeSlotIndex;
-                  const isInspected = inspectedSlotName === account.slot;
-                  return (
-                    <button
-                      key={account.slot}
-                      type="button"
-                      onClick={() =>
-                        onSelectSlot(
-                          selectedSlot === account.slot ? null : account.slot
-                        )
-                      }
-                      className={`flex min-h-[48px] w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-colors ${
-                        isInspected
-                          ? "border-[var(--border-strong)] bg-[var(--bg-surface)]"
-                          : "border-[var(--border-hairline)] bg-[var(--bg-subtle)]"
-                      }`}
-                    >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span
-                          className={`h-4 w-1 shrink-0 rounded-full ${
-                            meta.isActive
-                              ? "bg-emerald-400"
-                              : meta.isWarning
-                                ? "bg-amber-400/70"
-                                : "bg-rose-400/70"
-                          }`}
-                          aria-hidden="true"
-                        />
-                        <span className="font-mono text-xs font-semibold text-[var(--text-primary)]">
-                          {account.slot}
-                        </span>
-                        <span className="rounded border border-[var(--border-hairline)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
-                          {account.countryCode}
-                        </span>
-                        {isPrimary && (
-                          <span className="rounded border border-[var(--status-ok-border)] bg-[var(--status-ok-bg)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--status-ok-text)]">
-                            Next
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <span
-                          className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-medium ${meta.badgeClass}`}
-                        >
-                          {meta.label}
-                        </span>
-                        <span className="font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
-                          {formatLatency(account.latencyMs)}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })
-              )}
-            </div>
-
-            <VerticalConnector
-              status={lane1ConnectorStatus}
-              highlighted={effectiveLaneId === "lane-1"}
-              gradientId="lane-grad-tidal-v"
-              glowClass="pipeline-flow-tidal"
-            />
-
-            <div className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] p-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <IconZap className="h-4 w-4 text-emerald-400" />
-                  <span className="text-sm font-semibold text-[var(--text-primary)]">
-                    Tidal Direct CDN
-                  </span>
-                </div>
-                <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                  FLAC / Hi-Res
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-      </div>
-
-      {/* Dedicated Lanes 2 & 3 (Isolated, Zero Upstream Fallback) */}
-      <div className="mt-4 space-y-4">
-        {dedicatedLanes.map((lane) => {
-          const laneKey = lane.id === "netease" ? "lane-2" : "lane-3";
-          const laneStatus: DedicatedRouteHealthStatus = lane.meta.active
-            ? "healthy"
-            : lane.meta.offline
-              ? "offline"
-              : "degraded";
-          const isLaneDimmed =
-            Boolean(effectiveLaneId) && effectiveLaneId !== laneKey;
-          const isLaneHighlighted = effectiveLaneId === laneKey;
-
-          return (
-          <div
-            key={lane.id}
-            className="relative overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-page)]/45 p-4 pt-5 transition-opacity duration-150 ease-out sm:p-5 sm:pt-6"
-            style={{ opacity: isLaneDimmed ? 0.35 : 1 }}
+        {/* Desktop Horizontal Flow */}
+        <div className="hidden lg:grid lg:grid-cols-[1fr_auto_1fr_auto_1.4fr_auto_1fr] items-center gap-gutter-xs">
+          <button
+            type="button"
+            {...getNodeProps("bitchord", "lane-1")}
+            className={renderNodeClass("bitchord")}
           >
-            <div
-              aria-hidden="true"
-              className={`lane-accent-bar ${lane.accentBar} absolute inset-x-0 top-0`}
-            />
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-                  {lane.laneLabel}
-                </span>
-                <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-                  {lane.title}
-                </h3>
-                {lane.modeBadge && (
-                  <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
-                    {lane.modeBadge}
-                  </span>
-                )}
-              </div>
+            <span className="font-title text-title-md text-on-surface">
+              BitChord
+            </span>
+            <span className="font-body text-body-sm text-outline">
+              Primary source host
+            </span>
+          </button>
 
-              <div className="flex items-center gap-2.5">
-                <span className="font-mono text-xs tabular-nums text-[var(--text-secondary)]">
-                  {formatLatency(lane.latencyMs)}
-                </span>
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium ${lane.meta.badgeClass}`}
-                >
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full ${lane.meta.dotClass}`}
-                    aria-hidden="true"
-                  />
-                  <span>{lane.meta.label}</span>
-                </span>
-              </div>
-            </div>
+          <FlowConnector
+            orientation="horizontal"
+            status={lane1ConnectorStatus}
+            highlighted={effectiveLaneId === "lane-1"}
+            gradientId="stitch-grad-tidal"
+            glowClass="pipeline-flow-tidal"
+          />
 
-            {/* Desktop Horizontal Dedicated Flow */}
-            <div className="mt-4 hidden items-center md:flex">
-              <div className="min-w-0 flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] p-3">
-                <div className="flex items-center gap-2 text-[var(--text-primary)]">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-                    <IconRadio className="h-3.5 w-3.5 text-emerald-400" />
-                  </span>
-                  <span className="truncate text-xs font-semibold tracking-tight">
-                    BitChord
-                  </span>
-                </div>
-                <p className="mt-1.5 truncate font-mono text-[11px] text-[var(--text-muted)]">
-                  {lane.clientSub}
-                </p>
-              </div>
+          <button
+            type="button"
+            {...getNodeProps("vercel-edge", "lane-1")}
+            className={renderNodeClass("vercel-edge")}
+          >
+            <span className="font-title text-title-md text-on-surface">
+              Vercel Edge ({region})
+            </span>
+            <span className="font-body text-body-sm text-outline">
+              Pool router &amp; MPD
+            </span>
+          </button>
 
-              <HorizontalConnector
-                status={laneStatus}
-                highlighted={isLaneHighlighted}
-                gradientId={lane.gradientId}
-                glowClass={lane.glowClass}
-              />
+          <FlowConnector
+            orientation="horizontal"
+            status={lane1ConnectorStatus}
+            highlighted={effectiveLaneId === "lane-1"}
+            gradientId="stitch-grad-tidal"
+            glowClass="pipeline-flow-tidal"
+          />
 
-              <div
-                {...getNodeProps(lane.id, laneKey)}
-                role="button"
-                className={`min-w-0 flex-1 cursor-pointer rounded-xl border p-3 transition-all duration-150 ease-out focus:outline-none focus:ring-2 focus:ring-emerald-400/50 ${
-                  effectiveNodeId === lane.id
-                    ? "node-gradient-active pipeline-node-active border-[var(--border-strong)] bg-[var(--bg-surface)] ring-1 ring-emerald-400/30"
-                    : "border-[var(--border-hairline)] bg-[var(--bg-subtle)] hover:border-[var(--border-strong)]"
-                }`}
-              >
-                <div className="flex items-center gap-2 text-[var(--text-primary)]">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-                    {lane.providerIcon}
-                  </span>
-                  <span className="truncate text-xs font-semibold tracking-tight">
-                    {lane.providerTitle}
-                  </span>
-                </div>
-                <p className="mt-1.5 truncate font-mono text-[11px] text-[var(--text-muted)]">
-                  {lane.providerSub}
-                </p>
-              </div>
+          <div className="flex flex-col gap-gutter-xs">{slotButtons}</div>
 
-              <HorizontalConnector
-                status={laneStatus}
-                highlighted={isLaneHighlighted}
-                gradientId={lane.gradientId}
-                glowClass={lane.glowClass}
-              />
+          <FlowConnector
+            orientation="horizontal"
+            status={lane1ConnectorStatus}
+            highlighted={effectiveLaneId === "lane-1"}
+            gradientId="stitch-grad-tidal"
+            glowClass="pipeline-flow-tidal"
+          />
 
-              <div className="min-w-0 flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] p-3">
-                <div className="flex items-center gap-2 text-[var(--text-primary)]">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-                    <IconZap className="h-3.5 w-3.5 text-emerald-400" />
-                  </span>
-                  <span className="truncate text-xs font-semibold tracking-tight">
-                    {lane.cdnTitle}
-                  </span>
-                </div>
-                <p className="mt-1.5 truncate font-mono text-[11px] text-[var(--text-muted)]">
-                  {lane.cdnSub}
-                </p>
-              </div>
-            </div>
+          <button
+            type="button"
+            {...getNodeProps("direct-cdn", "lane-1")}
+            className={renderNodeClass("direct-cdn")}
+          >
+            <span className="font-title text-title-md text-on-surface">
+              Tidal Direct CDN
+            </span>
+            <span className="font-body text-body-sm text-outline">
+              FLAC / Hi-Res origin
+            </span>
+          </button>
+        </div>
 
-            {/* Mobile Vertical Dedicated Flow */}
-            <div className="mt-4 flex flex-col items-stretch md:hidden">
-              <div className="flex items-center justify-between rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] p-3">
-                <div className="flex items-center gap-2">
-                  <IconRadio className="h-4 w-4 text-emerald-400" />
-                  <span className="text-xs font-semibold text-[var(--text-primary)]">
-                    BitChord
-                  </span>
-                </div>
-                <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                  {lane.clientSub}
-                </span>
-              </div>
+        {/* Mobile Vertical Flow */}
+        <div className="flex flex-col items-stretch lg:hidden">
+          <button
+            type="button"
+            {...getNodeProps("bitchord", "lane-1")}
+            className={renderNodeClass("bitchord")}
+          >
+            <span className="font-title text-title-md text-on-surface">
+              BitChord
+            </span>
+            <span className="font-body text-body-sm text-outline">
+              Primary source host
+            </span>
+          </button>
 
-              <VerticalConnector
-                status={laneStatus}
-                highlighted={isLaneHighlighted}
-                gradientId={lane.gradientIdV}
-                glowClass={lane.glowClass}
-              />
+          <FlowConnector
+            orientation="vertical"
+            status={lane1ConnectorStatus}
+            highlighted={effectiveLaneId === "lane-1"}
+            gradientId="stitch-grad-tidal-v"
+            glowClass="pipeline-flow-tidal"
+          />
 
-              <div
-                {...getNodeProps(lane.id, laneKey)}
-                role="button"
-                className={`flex cursor-pointer items-center justify-between rounded-xl border p-3 transition-all duration-150 ease-out focus:outline-none focus:ring-2 focus:ring-emerald-400/50 ${
-                  effectiveNodeId === lane.id
-                    ? "node-gradient-active pipeline-node-active border-[var(--border-strong)] bg-[var(--bg-surface)]"
-                    : "border-[var(--border-hairline)] bg-[var(--bg-subtle)]"
-                }`}
-              >
-                <div className="flex items-center gap-2">
-                  {lane.providerIcon}
-                  <span className="text-xs font-semibold text-[var(--text-primary)]">
-                    {lane.providerTitle}
-                  </span>
-                </div>
-                <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                  {lane.providerSub}
-                </span>
-              </div>
+          <button
+            type="button"
+            {...getNodeProps("vercel-edge", "lane-1")}
+            className={renderNodeClass("vercel-edge")}
+          >
+            <span className="font-title text-title-md text-on-surface">
+              Vercel Edge ({region})
+            </span>
+            <span className="font-body text-body-sm text-outline">
+              Pool router &amp; MPD
+            </span>
+          </button>
 
-              <VerticalConnector
-                status={laneStatus}
-                highlighted={isLaneHighlighted}
-                gradientId={lane.gradientIdV}
-                glowClass={lane.glowClass}
-              />
+          <FlowConnector
+            orientation="vertical"
+            status={lane1ConnectorStatus}
+            highlighted={effectiveLaneId === "lane-1"}
+            gradientId="stitch-grad-tidal-v"
+            glowClass="pipeline-flow-tidal"
+          />
 
-              <div className="flex items-center justify-between rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] p-3">
-                <div className="flex items-center gap-2">
-                  <IconZap className="h-4 w-4 text-emerald-400" />
-                  <span className="text-xs font-semibold text-[var(--text-primary)]">
-                    {lane.cdnTitle}
-                  </span>
-                </div>
-                <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                  {lane.cdnSub}
-                </span>
-              </div>
-            </div>
+          <div className="flex flex-col gap-gutter-xs">{slotButtons}</div>
 
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2 font-mono text-[11px] text-[var(--text-muted)]">
-              <span className="truncate">{lane.detail}</span>
-              <span className="shrink-0 text-[var(--text-secondary)]">
-                0-Byte Proxy Direct CDN
-              </span>
-            </div>
-          </div>
-          );
-        })}
+          <FlowConnector
+            orientation="vertical"
+            status={lane1ConnectorStatus}
+            highlighted={effectiveLaneId === "lane-1"}
+            gradientId="stitch-grad-tidal-v"
+            glowClass="pipeline-flow-tidal"
+          />
+
+          <button
+            type="button"
+            {...getNodeProps("direct-cdn", "lane-1")}
+            className={renderNodeClass("direct-cdn")}
+          >
+            <span className="font-title text-title-md text-on-surface">
+              Tidal Direct CDN
+            </span>
+            <span className="font-body text-body-sm text-outline">
+              FLAC / Hi-Res origin
+            </span>
+          </button>
+        </div>
       </div>
 
-      {/* Docked Status Inspector */}
-      <div
-        aria-live="polite"
-        className="inspector-glass mt-4 rounded-xl px-4 py-3"
-      >
-        {inspectedAccount ? (
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span className="font-mono text-xs font-semibold text-[var(--text-primary)]">
-                {inspectedAccount.slot}
+      {/* Lane 2 & Lane 3 Pipelines */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-md">
+        {/* Lane 2 */}
+        <div
+          className="flex flex-col gap-gutter-md p-gutter-md rounded-md bg-surface-container-lowest border border-outline-variant transition-opacity duration-state-change ease-state-change"
+          style={{
+            opacity: effectiveLaneId && effectiveLaneId !== "lane-2" ? 0.45 : 1,
+          }}
+        >
+          <div className="flex items-center justify-between gap-gutter-sm">
+            <div className="flex flex-wrap items-center gap-gutter-sm">
+              <span className="font-label text-label-sm uppercase text-outline">
+                Lane 2 · Dedicated
               </span>
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium ${
-                  getAccountStatusMeta(inspectedAccount.status).badgeClass
-                }`}
-              >
-                <span
-                  className={`h-1.5 w-1.5 rounded-full ${
-                    getAccountStatusMeta(inspectedAccount.status).dotClass
-                  }`}
-                />
-                {getAccountStatusMeta(inspectedAccount.status).label}
-              </span>
-              <span className="inline-flex items-center gap-1 font-mono text-xs text-[var(--text-secondary)]">
-                <IconGlobe className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-                {inspectedAccount.countryCode}
-              </span>
-              <span className="font-mono text-xs text-[var(--text-muted)]">
-                {formatQualityTier(inspectedAccount.tier)}
-              </span>
-              <span className="font-mono text-xs tabular-nums text-[var(--text-secondary)]">
-                {formatLatency(inspectedAccount.latencyMs)}
-              </span>
-            </div>
-            <span className="truncate font-mono text-xs text-[var(--text-muted)]">
-              {inspectedAccount.detail}
-            </span>
-          </div>
-        ) : effectiveNodeId === "netease" ? (
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span className="font-mono text-xs font-semibold text-[var(--text-primary)]">
+              <span className="font-title text-title-md text-on-surface">
                 NetEase Non-VIP
               </span>
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium ${neteaseMeta.badgeClass}`}
-              >
-                <span
-                  className={`h-1.5 w-1.5 rounded-full ${neteaseMeta.dotClass}`}
-                />
-                {neteaseMeta.label}
-              </span>
-              <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-page)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
-                {neteaseRoute?.mode === "custom-api" ? "Custom API" : "Direct"}
-              </span>
-              <span className="font-mono text-xs text-[var(--text-muted)]">
-                Non-VIP Only
-              </span>
-              <span className="font-mono text-xs tabular-nums text-[var(--text-secondary)]">
-                {formatLatency(neteaseRoute?.latencyMs)}
-              </span>
             </div>
-            <span className="truncate font-mono text-xs text-[var(--text-muted)]">
-              {neteaseRoute?.detail ?? "Dedicated NetEase probe"}
+            <span
+              className={`font-mono text-mono-sm tabular-nums ${neteaseMeta.textClass}`}
+            >
+              {formatLatency(neteaseRoute?.latencyMs)}
             </span>
           </div>
-        ) : effectiveNodeId === "archive" ? (
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span className="font-mono text-xs font-semibold text-[var(--text-primary)]">
+
+          <div className="hidden sm:grid sm:grid-cols-[1fr_auto_1fr] items-center gap-gutter-xs">
+            <button
+              type="button"
+              {...getNodeProps("netease-provider", "lane-2")}
+              className={renderNodeClass("netease-provider")}
+            >
+              <span className="font-title text-title-md text-on-surface">
+                NetEase Non-VIP
+              </span>
+              <span className="font-body text-body-sm text-outline">
+                {neteaseRoute?.mode === "custom-api"
+                  ? "Custom API route"
+                  : "Strict Non-VIP filter"}
+              </span>
+            </button>
+
+            <FlowConnector
+              orientation="horizontal"
+              status={neteaseStatus}
+              highlighted={effectiveLaneId === "lane-2"}
+              gradientId="stitch-grad-netease"
+              glowClass="pipeline-flow-netease"
+            />
+
+            <button
+              type="button"
+              {...getNodeProps("netease-cdn", "lane-2")}
+              className={renderNodeClass("netease-cdn")}
+            >
+              <span className="font-title text-title-md text-on-surface">
+                NetEase Direct CDN
+              </span>
+              <span className="font-body text-body-sm text-outline">
+                FLAC / MP3 320kbps
+              </span>
+            </button>
+          </div>
+
+          <div className="flex flex-col items-stretch sm:hidden">
+            <button
+              type="button"
+              {...getNodeProps("netease-provider", "lane-2")}
+              className={renderNodeClass("netease-provider")}
+            >
+              <span className="font-title text-title-md text-on-surface">
+                NetEase Non-VIP
+              </span>
+              <span className="font-body text-body-sm text-outline">
+                {neteaseRoute?.mode === "custom-api"
+                  ? "Custom API route"
+                  : "Strict Non-VIP filter"}
+              </span>
+            </button>
+
+            <FlowConnector
+              orientation="vertical"
+              status={neteaseStatus}
+              highlighted={effectiveLaneId === "lane-2"}
+              gradientId="stitch-grad-netease-v"
+              glowClass="pipeline-flow-netease"
+            />
+
+            <button
+              type="button"
+              {...getNodeProps("netease-cdn", "lane-2")}
+              className={renderNodeClass("netease-cdn")}
+            >
+              <span className="font-title text-title-md text-on-surface">
+                NetEase Direct CDN
+              </span>
+              <span className="font-body text-body-sm text-outline">
+                FLAC / MP3 320kbps
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {/* Lane 3 */}
+        <div
+          className="flex flex-col gap-gutter-md p-gutter-md rounded-md bg-surface-container-lowest border border-outline-variant transition-opacity duration-state-change ease-state-change"
+          style={{
+            opacity: effectiveLaneId && effectiveLaneId !== "lane-3" ? 0.45 : 1,
+          }}
+        >
+          <div className="flex items-center justify-between gap-gutter-sm">
+            <div className="flex flex-wrap items-center gap-gutter-sm">
+              <span className="font-label text-label-sm uppercase text-outline">
+                Lane 3 · Dedicated
+              </span>
+              <span className="font-title text-title-md text-on-surface">
                 Internet Archive
               </span>
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium ${archiveMeta.badgeClass}`}
-              >
-                <span
-                  className={`h-1.5 w-1.5 rounded-full ${archiveMeta.dotClass}`}
-                />
-                {archiveMeta.label}
-              </span>
-              <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-page)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
-                archive.org Audio
-              </span>
-              <span className="font-mono text-xs text-[var(--text-muted)]">
-                Zero-Proxy
-              </span>
-              <span className="font-mono text-xs tabular-nums text-[var(--text-secondary)]">
-                {formatLatency(archiveRoute?.latencyMs)}
-              </span>
             </div>
-            <span className="truncate font-mono text-xs text-[var(--text-muted)]">
-              {archiveRoute?.detail ?? "Dedicated Archive probe"}
+            <span
+              className={`font-mono text-mono-sm tabular-nums ${archiveMeta.textClass}`}
+            >
+              {formatLatency(archiveRoute?.latencyMs)}
             </span>
           </div>
-        ) : effectiveNodeId === "vercel-edge" ? (
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span className="font-mono text-xs font-semibold text-[var(--text-primary)]">
-                Vercel Edge ({data?.system.region ?? "sin1"})
+
+          <div className="hidden sm:grid sm:grid-cols-[1fr_auto_1fr] items-center gap-gutter-xs">
+            <button
+              type="button"
+              {...getNodeProps("archive-provider", "lane-3")}
+              className={renderNodeClass("archive-provider")}
+            >
+              <span className="font-title text-title-md text-on-surface">
+                Internet Archive
               </span>
-              <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-page)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
-                {operationalLanesCount}/3 Lanes Operational
+              <span className="font-body text-body-sm text-outline">
+                Archive.org metadata
               </span>
-            </div>
-            <span className="font-mono text-xs tabular-nums text-[var(--text-muted)]">
-              checkedAt: {data?.system.checkedAt ?? "—"}
-            </span>
+            </button>
+
+            <FlowConnector
+              orientation="horizontal"
+              status={archiveStatus}
+              highlighted={effectiveLaneId === "lane-3"}
+              gradientId="stitch-grad-archive"
+              glowClass="pipeline-flow-archive"
+            />
+
+            <button
+              type="button"
+              {...getNodeProps("archive-cdn", "lane-3")}
+              className={renderNodeClass("archive-cdn")}
+            >
+              <span className="font-title text-title-md text-on-surface">
+                Archive.org Direct CDN
+              </span>
+              <span className="font-body text-body-sm text-outline">
+                24-bit FLAC / MP3 / Ogg
+              </span>
+            </button>
           </div>
-        ) : effectiveNodeId === "direct-cdn" ? (
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span className="font-mono text-xs font-semibold text-[var(--text-primary)]">
-                Tidal Direct CDN
+
+          <div className="flex flex-col items-stretch sm:hidden">
+            <button
+              type="button"
+              {...getNodeProps("archive-provider", "lane-3")}
+              className={renderNodeClass("archive-provider")}
+            >
+              <span className="font-title text-title-md text-on-surface">
+                Internet Archive
               </span>
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium ${tidalLaneMeta.badgeClass}`}
-              >
-                <span
-                  className={`h-1.5 w-1.5 rounded-full ${tidalLaneMeta.dotClass}`}
-                />
-                {tidalLaneMeta.label}
+              <span className="font-body text-body-sm text-outline">
+                Archive.org metadata
               </span>
-              <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-page)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
-                Direct CDN (0B Proxy)
+            </button>
+
+            <FlowConnector
+              orientation="vertical"
+              status={archiveStatus}
+              highlighted={effectiveLaneId === "lane-3"}
+              gradientId="stitch-grad-archive-v"
+              glowClass="pipeline-flow-archive"
+            />
+
+            <button
+              type="button"
+              {...getNodeProps("archive-cdn", "lane-3")}
+              className={renderNodeClass("archive-cdn")}
+            >
+              <span className="font-title text-title-md text-on-surface">
+                Archive.org Direct CDN
               </span>
-              <span className="font-mono text-xs tabular-nums text-[var(--text-secondary)]">
-                {formatLatency(data?.summary.avgLatencyMs)}
+              <span className="font-body text-body-sm text-outline">
+                24-bit FLAC / MP3 / Ogg
               </span>
-            </div>
-            <span className="font-mono text-xs text-[var(--text-muted)]">
-              FLAC / Hi-Res direct stream
-            </span>
+            </button>
           </div>
-        ) : (
-          <div className="flex items-center justify-between font-mono text-xs text-[var(--text-muted)]">
-            <span>
-              Arahkan kursor atau ketuk node untuk melihat detail latensi dan
-              status jalur
-            </span>
-            <span className="hidden shrink-0 sm:inline">
-              {operationalLanesCount}/3 Lanes Operational
-            </span>
-          </div>
-        )}
+        </div>
+      </div>
+
+      {/* Interactive Node Inspector Bar */}
+      <div
+        aria-live="polite"
+        className="flex flex-wrap items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm rounded-md bg-surface-container border border-outline-variant"
+      >
+        <span
+          id="pipeline-inspector-text"
+          className="font-mono text-mono-sm text-on-surface-variant"
+        >
+          {renderInspectorSummary()}
+        </span>
+        <span
+          className={`font-label text-label-sm tabular-nums shrink-0 ${lanesCountClass}`}
+        >
+          {operationalLanesCount}/3 Lanes Operational
+        </span>
       </div>
     </section>
   );

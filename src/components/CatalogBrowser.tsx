@@ -53,24 +53,12 @@ const SOURCE_OPTIONS: Array<{
 function renderSourceIcon(source: CatalogSource) {
   switch (source) {
     case "netease":
-      return <IconMusic className="h-3.5 w-3.5 text-orange-500" />;
+      return <IconMusic className="h-4 w-4 text-tertiary shrink-0" />;
     case "archive":
-      return <IconArchive className="h-3.5 w-3.5 text-emerald-500" />;
+      return <IconArchive className="h-4 w-4 text-success shrink-0" />;
     case "tidal":
     default:
-      return <IconRadio className="h-3.5 w-3.5 text-cyan-500" />;
-  }
-}
-
-function sourceChipClass(source: CatalogSource): string {
-  switch (source) {
-    case "netease":
-      return "source-chip-netease";
-    case "archive":
-      return "source-chip-archive";
-    case "tidal":
-    default:
-      return "source-chip-tidal";
+      return <IconRadio className="h-4 w-4 text-primary shrink-0" />;
   }
 }
 
@@ -360,14 +348,14 @@ export function CatalogBrowser({
     return (
       <li
         key={track.id}
-        className={`flex flex-col gap-4 rounded-xl border p-4 transition-colors sm:flex-row sm:items-center sm:justify-between ${
+        className={`flex flex-col gap-4 rounded-md border p-4 transition-colors duration-state-change ease-state-change sm:flex-row sm:items-center sm:justify-between ${
           isPlayingThis
-            ? "gradient-border-tidal"
-            : "border-[var(--border-hairline)] bg-[var(--bg-surface)]"
+            ? "border-primary bg-surface-container-high"
+            : "border-outline-variant bg-surface-container"
         }`}
       >
         <div className="flex min-w-0 items-start gap-3.5 sm:items-center">
-          <div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)]">
+          <div className="h-16 w-16 shrink-0 overflow-hidden rounded-md border border-outline-variant bg-surface-container-lowest">
             {coverUrl ? (
               <Image
                 src={coverUrl}
@@ -378,7 +366,7 @@ export function CatalogBrowser({
                 className="h-16 w-16 object-cover"
               />
             ) : (
-              <div className="flex h-16 w-16 items-center justify-center text-[var(--text-muted)]">
+              <div className="flex h-16 w-16 items-center justify-center text-outline">
                 <IconDisc className="h-6 w-6" />
               </div>
             )}
@@ -386,50 +374,50 @@ export function CatalogBrowser({
 
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="truncate text-sm font-semibold text-[var(--text-primary)]">
+              <h3 className="truncate font-title text-title-md text-on-surface">
                 {track.title}
               </h3>
               {track.explicit && (
                 <span
                   aria-label="Explicit"
                   title="Explicit"
-                  className="inline-flex h-4 items-center rounded border border-[var(--border-strong)] px-1 font-mono text-[10px] font-semibold text-[var(--text-secondary)]"
+                  className="inline-flex h-4 items-center rounded-sm border border-outline px-1 font-mono text-[10px] font-semibold text-on-surface-variant"
                 >
                   E
                 </span>
               )}
             </div>
 
-            <p className="mt-0.5 truncate text-sm text-[var(--text-secondary)]">
+            <p className="mt-0.5 truncate font-body text-body-sm text-on-surface-variant">
               {artistLabel}
             </p>
 
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--text-muted)]">
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-mono-sm text-outline">
               <span className="max-w-[220px] truncate">{track.album}</span>
               {track.year && (
                 <>
                   <span aria-hidden="true">/</span>
-                  <span className="font-mono tabular-nums">{track.year}</span>
+                  <span className="tabular-nums">{track.year}</span>
                 </>
               )}
               <span aria-hidden="true">/</span>
-              <span className="font-mono tabular-nums">
+              <span className="tabular-nums">
                 {formatDuration(track.duration)}
               </span>
               {track.isrc && (
                 <>
                   <span aria-hidden="true">/</span>
-                  <span className="font-mono uppercase">{track.isrc}</span>
+                  <span className="uppercase">{track.isrc}</span>
                 </>
               )}
             </div>
 
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex items-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--text-primary)]">
+              <span className="inline-flex items-center rounded-sm border border-outline-variant bg-surface-container-lowest px-2 py-0.5 font-mono text-mono-sm text-on-surface">
                 {formatQualityBadge(track)}
               </span>
               {track.audioModes.includes("DOLBY_ATMOS") && (
-                <span className="inline-flex items-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
+                <span className="inline-flex items-center rounded-sm border border-outline-variant bg-surface-container-lowest px-2 py-0.5 font-mono text-mono-sm text-on-surface-variant">
                   Dolby Atmos
                 </span>
               )}
@@ -443,9 +431,9 @@ export function CatalogBrowser({
             onClick={() => void handlePlayTrack(track)}
             disabled={isResolvingPlay}
             aria-label={`Play ${track.title}`}
-            className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg btn-gradient px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-60 sm:flex-initial"
+            className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-md bg-primary text-on-primary hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary px-4 py-2 font-label text-label-lg transition-colors duration-state-change ease-state-change disabled:cursor-not-allowed disabled:opacity-60 sm:flex-initial"
           >
-            <IconPlay className="h-4 w-4" />
+            <IconPlay className="h-4 w-4 shrink-0" />
             <span>
               {isResolvingPlay
                 ? "Resolving"
@@ -461,12 +449,12 @@ export function CatalogBrowser({
               onClick={() => void handleDownloadTrack(track)}
               disabled={dlState?.status === "downloading"}
               aria-label={`Download ${track.title}`}
-              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-60 sm:flex-initial"
+              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-md bg-surface-container-low border border-outline-variant px-4 py-2 font-label text-label-lg text-on-surface transition-colors duration-state-change ease-state-change hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-60 sm:flex-initial"
             >
               {dlState?.status === "done" ? (
-                <IconCheck className="h-4 w-4 text-emerald-400" />
+                <IconCheck className="h-4 w-4 text-success shrink-0" />
               ) : (
-                <IconDownload className="h-4 w-4" />
+                <IconDownload className="h-4 w-4 text-primary shrink-0" />
               )}
               <span>{dlState ? dlState.label : "Download"}</span>
             </button>
@@ -482,28 +470,28 @@ export function CatalogBrowser({
   return (
     <section
       aria-labelledby="catalog-panel-heading"
-      className="card p-5 sm:p-6"
+      className="flex flex-col gap-6 rounded-lg bg-surface-container-low border border-outline-variant p-5 sm:p-6"
     >
-      <div className="border-b border-[var(--border-hairline)] pb-4">
+      <header className="flex flex-col gap-1 border-b border-outline-variant pb-4">
         <h2
           id="catalog-panel-heading"
-          className="text-base font-semibold tracking-tight text-[var(--text-primary)]"
+          className="font-headline text-headline-md text-on-surface"
         >
           Multi-Lane Search, Direct Stream &amp; Download
         </h2>
-        <p className="mt-1 text-sm text-[var(--text-secondary)]">
+        <p className="font-body text-body-sm text-on-surface-variant">
           Test search and direct CDN playback across Tidal, NetEase Non-VIP, and
           Internet Archive without proxying audio bytes through the server.
         </p>
-      </div>
+      </header>
 
-      <form onSubmit={handleSearch} className="mt-5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
+      <form onSubmit={handleSearch} className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Source Lane Selector */}
           <div
             role="group"
             aria-label="Catalog source"
-            className="inline-flex flex-wrap rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-1"
+            className="inline-flex flex-wrap items-center gap-1 rounded-md border border-outline-variant bg-surface-container-lowest p-1"
           >
             {SOURCE_OPTIONS.map((option) => {
               const selected = source === option.id;
@@ -513,10 +501,10 @@ export function CatalogBrowser({
                   type="button"
                   onClick={() => handleSourceChange(option.id)}
                   aria-pressed={selected}
-                  className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors sm:text-sm ${
+                  className={`inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-sm px-3 py-1.5 font-label text-label-lg transition-colors duration-state-change ease-state-change ${
                     selected
-                      ? `${sourceChipClass(option.id)} shadow-xs`
-                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      ? "bg-surface-container-high text-on-surface border border-outline-variant"
+                      : "border border-transparent text-outline hover:text-on-surface"
                   }`}
                 >
                   {renderSourceIcon(option.id)}
@@ -531,16 +519,16 @@ export function CatalogBrowser({
             <div
               role="group"
               aria-label="Search type"
-              className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-1"
+              className="inline-flex items-center gap-1 rounded-md border border-outline-variant bg-surface-container-lowest p-1"
             >
               <button
                 type="button"
                 onClick={() => setSearchType("tracks")}
                 aria-pressed={searchType === "tracks"}
-                className={`min-h-[36px] rounded-md px-3.5 text-sm font-medium transition-colors ${
+                className={`min-h-[44px] sm:min-h-[36px] rounded-sm px-3.5 py-1.5 font-label text-label-lg transition-colors duration-state-change ease-state-change ${
                   searchType === "tracks"
-                    ? "tab-active-gradient bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
-                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    ? "bg-surface-container-high text-on-surface"
+                    : "text-outline hover:text-on-surface"
                 }`}
               >
                 Tracks
@@ -549,28 +537,28 @@ export function CatalogBrowser({
                 type="button"
                 onClick={() => setSearchType("albums")}
                 aria-pressed={searchType === "albums"}
-                className={`min-h-[36px] rounded-md px-3.5 text-sm font-medium transition-colors ${
+                className={`min-h-[44px] sm:min-h-[36px] rounded-sm px-3.5 py-1.5 font-label text-label-lg transition-colors duration-state-change ease-state-change ${
                   searchType === "albums"
-                    ? "tab-active-gradient bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
-                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    ? "bg-surface-container-high text-on-surface"
+                    : "text-outline hover:text-on-surface"
                 }`}
               >
                 Albums
               </button>
             </div>
           ) : (
-            <span className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-1.5 font-mono text-xs text-[var(--text-muted)]">
+            <span className="rounded-md border border-outline-variant bg-surface-container-lowest px-3 py-1.5 font-mono text-mono-sm text-outline">
               Tracks · {activeSourceMeta.shortNote}
             </span>
           )}
         </div>
 
         <div className="flex flex-col gap-2.5 sm:flex-row">
-          <div className="relative min-w-0 flex-1">
+          <div className="relative min-w-0 flex-1 flex items-center">
             <label htmlFor="catalog-search-input" className="sr-only">
               Search tracks or albums
             </label>
-            <IconSearch className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
+            <IconSearch className="pointer-events-none absolute left-3.5 h-4 w-4 text-outline" />
             <input
               id="catalog-search-input"
               type="search"
@@ -585,12 +573,12 @@ export function CatalogBrowser({
                       ? "Search Tidal tracks, artists, or ISRC..."
                       : "Search Tidal albums or artists..."
               }
-              className="min-h-[44px] w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] pr-3.5 pl-10 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+              className="min-h-[44px] w-full rounded-md border border-outline-variant bg-surface-container-lowest pr-3.5 pl-10 font-body text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors duration-state-change ease-state-change"
             />
           </div>
 
           {source === "tidal" ? (
-            <div className="sm:w-52">
+            <div className="sm:w-56">
               <label htmlFor="quality-select" className="sr-only">
                 Audio quality tier
               </label>
@@ -598,7 +586,7 @@ export function CatalogBrowser({
                 id="quality-select"
                 value={quality}
                 onChange={(e) => setQuality(e.target.value as UiQualityTier)}
-                className="min-h-[44px] w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 text-sm font-medium text-[var(--text-primary)]"
+                className="min-h-[44px] w-full rounded-md border border-outline-variant bg-surface-container-lowest px-3.5 font-label text-label-lg text-on-surface focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors duration-state-change ease-state-change"
               >
                 <option value="HIGH">HIGH (320 kbps AAC)</option>
                 <option value="LOSSLESS">LOSSLESS (16-bit FLAC)</option>
@@ -608,7 +596,7 @@ export function CatalogBrowser({
               </select>
             </div>
           ) : (
-            <div className="flex min-h-[44px] items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3.5 font-mono text-xs text-[var(--text-secondary)] sm:w-52">
+            <div className="flex min-h-[44px] items-center rounded-md border border-outline-variant bg-surface-container-lowest px-3.5 font-mono text-mono-sm text-on-surface-variant sm:w-56">
               {source === "netease"
                 ? "Auto: Lossless -> MP3"
                 : "Auto: 24b FLAC -> MP3/Ogg"}
@@ -618,9 +606,9 @@ export function CatalogBrowser({
           <button
             type="submit"
             disabled={loading}
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg btn-gradient px-5 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md bg-primary text-on-primary hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary px-5 py-2 font-label text-label-lg transition-colors duration-state-change ease-state-change disabled:cursor-not-allowed disabled:opacity-60"
           >
-            <IconSearch className="h-4 w-4" />
+            <IconSearch className="h-4 w-4 shrink-0" />
             <span>{loading ? "Searching" : "Search"}</span>
           </button>
         </div>
@@ -629,7 +617,7 @@ export function CatalogBrowser({
       {(error || actionError) && (
         <div
           role="alert"
-          className="mt-4 flex items-start gap-2.5 rounded-lg border border-[var(--status-err-border)] bg-[var(--status-err-bg)] px-3.5 py-3 text-sm text-[var(--status-err-text)]"
+          className="flex items-start gap-2.5 rounded-md border border-error bg-error-container px-4 py-3 text-body-sm text-on-error-container"
         >
           <IconAlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{error || actionError}</span>
@@ -637,17 +625,17 @@ export function CatalogBrowser({
       )}
 
       {loading && (
-        <div aria-live="polite" className="mt-6 space-y-3">
+        <div aria-live="polite" className="flex flex-col gap-3">
           {[1, 2, 3].map((item) => (
             <div
               key={item}
-              className="flex items-center gap-4 rounded-xl border border-[var(--border-hairline)] p-4"
+              className="flex items-center gap-4 rounded-md border border-outline-variant bg-surface-container p-4"
             >
-              <div className="h-16 w-16 shrink-0 animate-pulse rounded-lg bg-[var(--bg-subtle)]" />
-              <div className="flex-1 space-y-2">
-                <div className="h-4 w-2/5 animate-pulse rounded bg-[var(--bg-subtle)]" />
-                <div className="h-3.5 w-1/3 animate-pulse rounded bg-[var(--bg-subtle)]" />
-                <div className="h-3 w-1/2 animate-pulse rounded bg-[var(--bg-subtle)]" />
+              <div className="h-16 w-16 shrink-0 animate-pulse rounded-md bg-surface-container-high" />
+              <div className="flex-1 flex flex-col gap-2">
+                <div className="h-4 w-2/5 animate-pulse rounded-sm bg-surface-container-high" />
+                <div className="h-3.5 w-1/3 animate-pulse rounded-sm bg-surface-container-high" />
+                <div className="h-3 w-1/2 animate-pulse rounded-sm bg-surface-container-high" />
               </div>
             </div>
           ))}
@@ -655,11 +643,11 @@ export function CatalogBrowser({
       )}
 
       {!loading && !hasSearched && (
-        <div className="mt-6 rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-subtle)] px-4 py-10 text-center">
-          <p className="text-sm font-medium text-[var(--text-primary)]">
+        <div className="rounded-md border border-dashed border-outline-variant bg-surface-container-lowest px-4 py-10 text-center">
+          <p className="font-title text-title-md text-on-surface">
             Search the {activeSourceMeta.label} catalog
           </p>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">
+          <p className="mt-1 font-body text-body-sm text-on-surface-variant">
             {source === "tidal"
               ? "Inspect normalized metadata, play audio directly from Tidal CDN, or save tagged FLAC and M4A files in your browser."
               : source === "netease"
@@ -674,20 +662,20 @@ export function CatalogBrowser({
         !error &&
         tracks.length === 0 &&
         albums.length === 0 && (
-          <div className="mt-6 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-4 py-8 text-center text-sm text-[var(--text-secondary)]">
+          <div className="rounded-md border border-outline-variant bg-surface-container-lowest px-4 py-8 text-center font-body text-body-md text-on-surface-variant">
             No matching {source === "tidal" ? searchType : "tracks"} found on{" "}
             {activeSourceMeta.label} for &ldquo;{query}&rdquo;.
           </div>
         )}
 
       {!loading && tracks.length > 0 && (
-        <ul aria-label="Track search results" className="mt-6 space-y-3">
+        <ul aria-label="Track search results" className="flex flex-col gap-3">
           {tracks.map(renderTrackRow)}
         </ul>
       )}
 
       {!loading && albums.length > 0 && (
-        <ul aria-label="Album search results" className="mt-6 space-y-4">
+        <ul aria-label="Album search results" className="flex flex-col gap-4">
           {albums.map((album) => {
             const coverUrl = album.coverArt?.md || album.coverArt?.sm;
             const expanded = expandedAlbums[album.id];
@@ -698,11 +686,11 @@ export function CatalogBrowser({
             return (
               <li
                 key={album.id}
-                className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4"
+                className="rounded-md border border-outline-variant bg-surface-container p-4"
               >
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex min-w-0 items-start gap-4 sm:items-center">
-                    <div className="h-20 w-20 shrink-0 overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)]">
+                    <div className="h-20 w-20 shrink-0 overflow-hidden rounded-md border border-outline-variant bg-surface-container-lowest">
                       {coverUrl ? (
                         <Image
                           src={coverUrl}
@@ -713,20 +701,20 @@ export function CatalogBrowser({
                           className="h-20 w-20 object-cover"
                         />
                       ) : (
-                        <div className="flex h-20 w-20 items-center justify-center text-[var(--text-muted)]">
+                        <div className="flex h-20 w-20 items-center justify-center text-outline">
                           <IconDisc className="h-7 w-7" />
                         </div>
                       )}
                     </div>
 
                     <div className="min-w-0 flex-1">
-                      <h3 className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                      <h3 className="truncate font-title text-title-md text-on-surface">
                         {album.title}
                       </h3>
-                      <p className="mt-0.5 truncate text-sm text-[var(--text-secondary)]">
+                      <p className="mt-0.5 truncate font-body text-body-sm text-on-surface-variant">
                         {album.albumArtist}
                       </p>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-xs text-[var(--text-muted)]">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-mono-sm text-outline">
                         {album.year && <span>{album.year}</span>}
                         {album.numberOfTracks !== null && (
                           <>
@@ -744,7 +732,7 @@ export function CatalogBrowser({
                     type="button"
                     onClick={() => void toggleAlbumTracks(album.id)}
                     aria-expanded={isOpen}
-                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md border border-outline-variant bg-surface-container-low px-4 py-2 font-label text-label-lg text-on-surface transition-colors duration-state-change ease-state-change hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   >
                     <span>
                       {expanded?.loading
@@ -754,7 +742,7 @@ export function CatalogBrowser({
                           : "View tracks"}
                     </span>
                     <IconChevronDown
-                      className={`h-4 w-4 transition-transform ${
+                      className={`h-4 w-4 transition-transform duration-state-change ${
                         expanded?.tracks ? "rotate-180" : ""
                       }`}
                     />
@@ -764,7 +752,7 @@ export function CatalogBrowser({
                 {expanded?.error && (
                   <div
                     role="alert"
-                    className="mt-3 rounded-lg border border-[var(--status-err-border)] bg-[var(--status-err-bg)] px-3 py-2 text-xs text-[var(--status-err-text)]"
+                    className="mt-3 rounded-md border border-error bg-error-container px-3.5 py-2.5 text-body-sm text-on-error-container"
                   >
                     {expanded.error}
                   </div>
@@ -773,7 +761,7 @@ export function CatalogBrowser({
                 {expanded?.tracks && expanded.tracks.length > 0 && (
                   <ul
                     aria-label={`Tracks in ${album.title}`}
-                    className="mt-4 space-y-2.5 border-t border-[var(--border-hairline)] pt-4"
+                    className="mt-4 flex flex-col gap-2.5 border-t border-outline-variant pt-4"
                   >
                     {expanded.tracks.map(renderTrackRow)}
                   </ul>

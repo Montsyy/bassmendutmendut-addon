@@ -1,8 +1,8 @@
-# bassnyamendutmendut (v5.5.0)
+# bassnyamendutmendut (v5.7)
 
 A **Private Admin-Only** multi-lane BitChord addon and read-only public health dashboard for Tidal, NetEase Non-VIP, and Internet Archive catalog resolution, multi-account Tidal pool telemetry, zero-proxy direct CDN audio streaming, and direct client-side FLAC download with embedded tags, designed for Vercel deployment.
 
-## Architecture Overview (V5.5.0 Multi-Lane Private Admin-Only)
+## Architecture Overview (v5.7.0 Multi-Lane Private Admin-Only)
 
 1. **Single Unified Private BitChord Manifest (Tidal + NetEase Non-VIP + Internet Archive)**
    All three music providers are exposed through **one** private BitChord manifest under `/u/<ADMIN_MANIFEST_KEY>/manifest.json` (`id: "tech.mendut.bassnyamendutmendut"`, `name: "bassnyamendutmendut"`):

@@ -37,8 +37,10 @@ export function ThemeToggle() {
     } catch {
       // Ignore storage errors
     }
-    document.documentElement.classList.toggle("dark", next === "dark");
-    document.documentElement.setAttribute("data-theme", next);
+    const root = document.documentElement;
+    root.classList.toggle("dark", next === "dark");
+    root.setAttribute("data-theme", next);
+    root.style.colorScheme = next;
   };
 
   return (
@@ -59,12 +61,12 @@ export function ThemeToggle() {
             : "Switch to dark mode"
           : "Toggle theme"
       }
-      className="btn-admin-glow inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
+      className="inline-flex min-h-[44px] sm:min-h-[38px] items-center justify-center gap-2 rounded-md bg-surface-container border border-outline-variant px-3 py-2 text-on-surface hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-120 ease-out"
     >
       {mounted && theme === "dark" ? (
         <svg
           key="sun"
-          className="theme-icon-pop h-4 w-4"
+          className="theme-icon-pop h-4 w-4 text-primary shrink-0"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -86,7 +88,7 @@ export function ThemeToggle() {
       ) : (
         <svg
           key="moon"
-          className="theme-icon-pop h-4 w-4"
+          className="theme-icon-pop h-4 w-4 text-primary shrink-0"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -98,6 +100,9 @@ export function ThemeToggle() {
           <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
         </svg>
       )}
+      <span className="hidden sm:inline font-label text-label-lg">
+        {mounted ? (theme === "dark" ? "Light" : "Night") : "Theme"}
+      </span>
     </button>
   );
 }

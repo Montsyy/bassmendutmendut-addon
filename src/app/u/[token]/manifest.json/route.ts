@@ -45,7 +45,7 @@ export async function GET(
   const manifest = {
     id: "tech.mendut.bassnyamendutmendut",
     name: "bassnyamendutmendut",
-    version: "5.5.0",
+    version: "5.7.0",
     description:
       "Zero-proxy unified Tidal, NetEase Non-VIP & Internet Archive BitChord addon",
     origin: scopedOrigin,

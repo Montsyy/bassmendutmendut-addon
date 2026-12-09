@@ -4,8 +4,11 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { PublicHealthDashboard } from "@/components/PublicHealthDashboard";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { getSystemStatusMeta } from "@/components/health-utils";
-import { IconLock, IconShield } from "@/components/icons";
+import {
+  formatShortVersion,
+  getSystemStatusMeta,
+} from "@/components/health-utils";
+import { IconAdmin, IconLock, IconSpeed } from "@/components/icons";
 import type { PublicStatusResponse } from "@/components/types";
 
 export default function HomePage() {
@@ -71,91 +74,85 @@ export default function HomePage() {
     statusLoading,
     statusError
   );
-  const versionLabel = statusData?.version
-    ? `v${statusData.version}`
-    : "v5.5.0";
+  const versionLabel = formatShortVersion(statusData?.version);
 
   return (
-    <div className="relative min-h-screen overflow-hidden pb-16">
-      {/* Ambient mesh background */}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[480px] overflow-hidden">
-        <div className="mesh-blob mesh-blob-sky -top-24 left-[8%] h-72 w-72 opacity-20 blur-3xl" />
-        <div className="mesh-blob mesh-blob-indigo top-10 right-[6%] h-80 w-80 opacity-[0.16] blur-3xl" />
-        <div className="mesh-blob mesh-blob-orange top-40 left-[38%] h-56 w-56 opacity-[0.12] blur-3xl" />
-      </div>
-
-      {/* Sticky Glass Header */}
-      <header className="header-gradient-line glass sticky top-0 z-30 border-b border-[var(--border-hairline)] transition-colors duration-150">
-        <div className="relative mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-            <h1 className="text-gradient-brand truncate font-mono text-sm font-bold tracking-tight sm:text-base">
+    <div className="min-h-screen flex flex-col bg-gradient-to-br from-surface-container-lowest via-surface to-surface-container-low text-on-surface">
+      {/* Shared App Header */}
+      <header className="sticky top-0 z-30 bg-surface-container-lowest border-b border-outline-variant transition-colors duration-state-change ease-state-change">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-page-margin py-gutter-md flex flex-wrap items-center justify-between gap-gutter-md">
+          <div className="flex flex-wrap items-center gap-gutter-sm min-w-0">
+            <Link
+              href="/"
+              className="font-headline text-headline-md text-on-surface hover:text-primary transition-colors duration-state-change ease-state-change"
+            >
               bassnyamendutmendut
-            </h1>
-            <span className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--text-secondary)]">
+            </Link>
+            <span
+              role="status"
+              className="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-md bg-surface-container-high text-on-surface-variant border border-outline-variant font-label text-label-sm"
+            >
               {versionLabel}
             </span>
             <span
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium ${statusBadge.badgeClass} ${
-                statusBadge.label === "Operational"
-                  ? "status-pill-gradient-ok"
-                  : statusBadge.label === "Degraded"
-                    ? "status-pill-gradient-warn"
-                    : statusBadge.label === "Offline"
-                      ? "status-pill-gradient-err"
-                      : ""
-              }`}
+              role="status"
+              className={`inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full font-label text-label-sm ${statusBadge.badgeClass}`}
             >
               <span
-                className={`status-dot h-1.5 w-1.5 rounded-full ${statusBadge.dotClass} ${
-                  statusBadge.pulse
-                    ? "status-dot-pulse animate-pulse"
-                    : ""
-                } ${
-                  statusBadge.label === "Operational"
-                    ? "status-dot-ok"
-                    : statusBadge.label === "Degraded"
-                      ? "status-dot-warn"
-                      : statusBadge.label === "Offline"
-                        ? "status-dot-err"
-                        : ""
+                className={`w-2 h-2 rounded-full ${statusBadge.dotClass} ${
+                  statusBadge.pulse ? "status-dot-pulse" : ""
                 }`}
                 aria-hidden="true"
               />
               <span>{statusBadge.label}</span>
             </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[var(--text-secondary)]">
-              <IconLock className="h-3 w-3 text-[var(--text-muted)]" />
+            <span
+              role="status"
+              className="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-md bg-surface-container-high text-on-surface-variant border border-outline-variant font-label text-label-sm"
+            >
+              <IconLock className="h-3.5 w-3.5" />
               <span>Private</span>
             </span>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <nav
+            aria-label="Navigasi utama"
+            className="flex flex-wrap items-center gap-gutter-sm"
+          >
             <ThemeToggle />
             <Link
-              href="/admin"
-              aria-label="Admin Login"
-              className="btn-admin-glow inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 text-xs font-medium text-[var(--text-primary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)]"
+              href="/performance"
+              className="inline-flex min-h-[44px] sm:min-h-[38px] items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md bg-surface-container border border-outline-variant text-on-surface hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change font-label text-label-lg"
             >
-              <IconShield className="h-3.5 w-3.5" />
+              <IconSpeed className="h-4 w-4 text-primary" />
+              <span>Performance</span>
+            </Link>
+            <Link
+              href="/admin"
+              aria-label="Admin Workspace"
+              className="inline-flex min-h-[44px] sm:min-h-[38px] items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md bg-surface-container border border-outline-variant text-on-surface hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change font-label text-label-lg"
+            >
+              <IconAdmin className="h-4 w-4 text-primary" />
               <span>Admin</span>
             </Link>
-          </div>
+          </nav>
         </div>
       </header>
 
-      <main className="relative mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
-        {/* Hero ringkas */}
-        <section aria-label="Pengantar dashboard" className="pt-2 sm:pt-4">
-          <h2 className="max-w-2xl text-2xl font-bold tracking-tight text-[var(--text-primary)] sm:text-3xl">
-            Tiga jalur khusus,{" "}
-            <span className="text-gradient-brand">satu manifest</span> —{" "}
-            <span className="text-gradient-warm">streaming langsung</span>{" "}
-            dari CDN.
-          </h2>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[var(--text-secondary)]">
+      {/* Main Content */}
+      <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-page-margin py-gutter-xl flex flex-col gap-section">
+        {/* Hero Summary */}
+        <section
+          aria-label="Pengantar dashboard"
+          className="flex flex-col gap-gutter-sm max-w-3xl"
+        >
+          <h1 className="font-display text-display-lg-mobile md:text-display-lg text-on-surface text-balance">
+            Tiga jalur khusus, satu manifest, streaming langsung dari CDN.
+          </h1>
+          <p className="font-body text-body-md text-on-surface-variant text-pretty max-w-prose">
             Telemetri publik read-only untuk pool akun Tidal, NetEase Non-VIP,
-            dan Internet Archive. Audio mengalir langsung dari CDN upstream —
-            tanpa proxy, tanpa perantara.
+            dan Internet Archive. Audio mengalir langsung dari CDN upstream
+            tanpa proxy.
           </p>
         </section>
 

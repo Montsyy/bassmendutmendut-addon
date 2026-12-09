@@ -1,55 +1,65 @@
 import Link from "next/link";
 import { AdminPanel } from "@/components/AdminPanel";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { IconArrowLeft, IconLock } from "@/components/icons";
+import { IconArrowLeft, IconLock, IconSpeed } from "@/components/icons";
 
 export default function AdminPage() {
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[var(--bg-canvas)] pb-28">
-      {/* Ambient mesh background */}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[420px] overflow-hidden">
-        <div className="mesh-blob mesh-blob-indigo -top-20 right-[10%] h-72 w-72 opacity-[0.16] blur-3xl" />
-        <div className="mesh-blob mesh-blob-sky top-16 left-[6%] h-64 w-64 opacity-20 blur-3xl" />
-        <div className="mesh-blob mesh-blob-emerald top-36 left-[45%] h-48 w-48 opacity-[0.12] blur-3xl" />
-      </div>
-
-      <header className="header-gradient-line glass sticky top-0 z-30 border-b border-[var(--border-hairline)] transition-colors duration-150">
-        <div className="relative mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="truncate font-mono text-sm font-semibold tracking-tight text-[var(--text-primary)] sm:text-base">
-                <span className="text-gradient-brand font-bold">
-                  bassnyamendutmendut
-                </span>
-                <span className="text-[var(--text-secondary)]"> / admin</span>
-              </h1>
-              <span className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--text-secondary)]">
-                v5.5.0
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[var(--text-secondary)]">
-                <IconLock className="h-3 w-3 text-[var(--text-muted)]" />
-                <span>Private Workspace</span>
-              </span>
-            </div>
-            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-              Private unified manifest, multi-source catalog search &amp;
-              player, Tidal account pool, and Vercel sync
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <ThemeToggle />
+    <div className="min-h-screen flex flex-col bg-surface text-on-surface">
+      <header className="sticky top-0 z-30 bg-surface-container-lowest border-b border-outline-variant transition-colors duration-state-change ease-state-change">
+        <div className="max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0 flex flex-wrap items-center gap-2 sm:gap-2.5">
             <Link
               href="/"
-              className="btn-admin-glow inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 text-xs font-medium text-[var(--text-primary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)]"
+              className="font-headline text-headline-md text-on-surface hover:text-primary transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm"
             >
-              <IconArrowLeft className="h-3.5 w-3.5" />
+              bassnyamendutmendut
+            </Link>
+            <span className="text-outline" aria-hidden="true">
+              /
+            </span>
+            <span className="font-headline text-headline-md text-primary">
+              admin
+            </span>
+            <span
+              role="status"
+              className="inline-flex items-center px-2 py-0.5 rounded-md bg-surface-container-high text-on-surface-variant border border-outline-variant font-label text-label-sm"
+            >
+              v5.7
+            </span>
+            <span
+              role="status"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-surface-container-high text-on-surface-variant border border-outline-variant font-label text-label-sm"
+            >
+              <IconLock className="h-3.5 w-3.5 text-outline" />
+              <span>Private Workspace</span>
+            </span>
+          </div>
+
+          <nav
+            aria-label="Navigasi admin"
+            className="flex shrink-0 flex-wrap items-center gap-2"
+          >
+            <ThemeToggle />
+            <Link
+              href="/performance"
+              className="inline-flex min-h-[44px] sm:min-h-[38px] items-center justify-center gap-2 px-3.5 py-2 rounded-md bg-surface-container border border-outline-variant text-on-surface hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change font-label text-label-lg"
+            >
+              <IconSpeed className="h-4 w-4 text-primary shrink-0" />
+              <span>Performance</span>
+            </Link>
+            <Link
+              href="/"
+              className="inline-flex min-h-[44px] sm:min-h-[38px] items-center justify-center gap-2 px-3.5 py-2 rounded-md bg-surface-container border border-outline-variant text-on-surface hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change font-label text-label-lg"
+            >
+              <IconArrowLeft className="h-4 w-4 text-primary shrink-0" />
               <span>Dashboard</span>
             </Link>
-          </div>
+          </nav>
         </div>
       </header>
 
-      <main className="relative mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+      <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-8 flex flex-col gap-8 pb-28">
         <AdminPanel />
       </main>
     </div>

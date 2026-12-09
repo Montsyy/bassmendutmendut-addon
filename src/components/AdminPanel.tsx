@@ -5,19 +5,20 @@ import { AudioPlayerBar, type ActivePlayback } from "./AudioPlayerBar";
 import { CatalogBrowser } from "./CatalogBrowser";
 import { ManifestStatusPanel } from "./ManifestStatusPanel";
 import {
-  IconActivity,
   IconAlertCircle,
   IconCheck,
   IconChevronDown,
+  IconCloudUpload,
   IconCopy,
+  IconDns,
   IconExternalLink,
-  IconLink,
   IconLock,
+  IconLogin,
+  IconMonitoring,
+  IconPersonAdd,
   IconPlus,
   IconRefresh,
   IconSearch,
-  IconServer,
-  IconShield,
   IconTrash,
   IconUser,
 } from "./icons";
@@ -131,32 +132,28 @@ function getHealthBadge(status: AccountHealthStatus): {
     case "healthy":
       return {
         label: "Aktif",
-        classes:
-          "bg-[var(--status-ok-bg)] text-[var(--status-ok-text)] border-[var(--status-ok-border)]",
-        dotClass: "bg-emerald-600",
+        classes: "bg-success-container text-on-success-container",
+        dotClass: "bg-success",
       };
     case "rate_limited":
       return {
         label: "Rate Limit 429",
-        classes:
-          "bg-[var(--status-warn-bg)] text-[var(--status-warn-text)] border-[var(--status-warn-border)]",
-        dotClass: "bg-amber-600",
+        classes: "bg-warning-container text-on-warning-container",
+        dotClass: "bg-warning",
       };
     case "expired":
       return {
         label: "Expired",
-        classes:
-          "bg-[var(--status-err-bg)] text-[var(--status-err-text)] border-[var(--status-err-border)]",
-        dotClass: "bg-red-600",
+        classes: "bg-error-container text-on-error-container",
+        dotClass: "bg-error",
       };
     case "timeout":
     case "error":
     default:
       return {
         label: "Error / Timeout",
-        classes:
-          "bg-[var(--bg-subtle)] text-[var(--status-err-text)] border-[var(--status-err-border)]",
-        dotClass: "bg-red-600",
+        classes: "bg-error-container text-on-error-container",
+        dotClass: "bg-error",
       };
   }
 }
@@ -320,6 +317,10 @@ export function AdminPanel() {
   const [activeWorkspaceTab, setActiveWorkspaceTab] = useState<
     "pool" | "catalog"
   >("pool");
+  const poolTabRef = useRef<HTMLButtonElement | null>(null);
+  const catalogTabRef = useRef<HTMLButtonElement | null>(null);
+  const autoModeTabRef = useRef<HTMLButtonElement | null>(null);
+  const manualModeTabRef = useRef<HTMLButtonElement | null>(null);
   const [manifestInfo, setManifestInfo] =
     useState<AdminManifestResponse | null>(null);
   const [manifestLoading, setManifestLoading] = useState<boolean>(false);
@@ -1084,11 +1085,51 @@ export function AdminPanel() {
     }
   };
 
+  const handleWorkspaceTabKeyDown = (
+    e: React.KeyboardEvent<HTMLButtonElement>,
+    current: "pool" | "catalog"
+  ) => {
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      e.preventDefault();
+      const next = current === "pool" ? "catalog" : "pool";
+      setActiveWorkspaceTab(next);
+      (next === "pool" ? poolTabRef : catalogTabRef).current?.focus();
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      setActiveWorkspaceTab("pool");
+      poolTabRef.current?.focus();
+    } else if (e.key === "End") {
+      e.preventDefault();
+      setActiveWorkspaceTab("catalog");
+      catalogTabRef.current?.focus();
+    }
+  };
+
+  const handleAddModeKeyDown = (
+    e: React.KeyboardEvent<HTMLButtonElement>,
+    current: "auto" | "manual"
+  ) => {
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      e.preventDefault();
+      const next = current === "auto" ? "manual" : "auto";
+      setAddMode(next);
+      (next === "auto" ? autoModeTabRef : manualModeTabRef).current?.focus();
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      setAddMode("auto");
+      autoModeTabRef.current?.focus();
+    } else if (e.key === "End") {
+      e.preventDefault();
+      setAddMode("manual");
+      manualModeTabRef.current?.focus();
+    }
+  };
+
   if (authLoading) {
     return (
-      <section className="mx-auto max-w-md gradient-border rounded-2xl p-6">
-        <div className="flex items-center gap-3 text-sm text-[var(--text-secondary)]">
-          <IconRefresh className="h-4 w-4 animate-spin" />
+      <section className="mx-auto max-w-md w-full rounded-lg bg-surface-container-low border border-outline-variant p-6">
+        <div className="flex items-center gap-3 font-body text-body-md text-on-surface-variant">
+          <IconRefresh className="h-4 w-4 animate-spin text-primary shrink-0" />
           <span>Memverifikasi sesi admin...</span>
         </div>
       </section>
@@ -1097,28 +1138,35 @@ export function AdminPanel() {
 
   if (!authenticated) {
     return (
-      <section className="mx-auto max-w-md gradient-border rounded-2xl p-6">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-primary)]">
-            <IconLock className="h-4 w-4" />
+      <section
+        aria-labelledby="admin-login-heading"
+        className="mx-auto max-w-md w-full rounded-lg bg-surface-container-low border border-outline-variant p-6 flex flex-col gap-5"
+      >
+        <div className="flex items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-surface-container border border-outline-variant text-primary">
+            <IconLock className="h-5 w-5" />
           </div>
-          <div>
-            <h2 className="text-base font-semibold text-[var(--text-primary)]">
+          <div className="flex flex-col gap-1">
+            <h2
+              id="admin-login-heading"
+              className="font-headline text-headline-md text-on-surface"
+            >
               Autentikasi Admin
             </h2>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Masukkan ADMIN_PASSWORD untuk mengakses pool akun Tidal
+            <p className="font-body text-body-sm text-on-surface-variant">
+              Masukkan ADMIN_PASSWORD untuk mengakses workspace admin dan pool
+              akun Tidal.
             </p>
           </div>
         </div>
 
-        <form onSubmit={handleLoginSubmit} className="mt-5 space-y-4">
-          <div>
+        <form onSubmit={handleLoginSubmit} className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5">
             <label
               htmlFor="admin-password-input"
-              className="block text-xs font-medium text-[var(--text-secondary)]"
+              className="font-label text-label-lg text-on-surface"
             >
-              Password Admin
+              ADMIN_PASSWORD
             </label>
             <input
               id="admin-password-input"
@@ -1126,13 +1174,16 @@ export function AdminPanel() {
               autoComplete="current-password"
               value={passwordInput}
               onChange={(e) => setPasswordInput(e.target.value)}
-              placeholder="Masukkan password..."
-              className="mt-1.5 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-solid)] focus:outline-none"
+              placeholder="Masukkan password admin..."
+              className="min-h-[44px] w-full rounded-md bg-surface-container-lowest border border-outline-variant px-3.5 py-2 font-mono text-mono-md text-on-surface placeholder:text-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors duration-state-change ease-state-change"
             />
           </div>
 
           {authError && (
-            <div className="flex items-start gap-2 rounded-lg border border-[var(--status-err-border)] bg-[var(--status-err-bg)] px-3 py-2.5 text-xs text-[var(--status-err-text)]">
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-md border border-error bg-error-container px-3.5 py-2.5 text-body-sm text-on-error-container"
+            >
               <IconAlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{authError}</span>
             </div>
@@ -1141,10 +1192,10 @@ export function AdminPanel() {
           <button
             type="submit"
             disabled={authLoading}
-            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg btn-gradient px-4 py-2.5 text-sm font-medium disabled:opacity-50"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md bg-primary text-on-primary hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary px-4 py-2.5 font-label text-label-lg transition-colors duration-state-change ease-state-change disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <IconShield className="h-4 w-4" />
-            <span>Buka Panel Admin</span>
+            <IconLogin className="h-4 w-4 shrink-0" />
+            <span>Masuk Workspace Admin</span>
           </button>
         </form>
       </section>
@@ -1152,7 +1203,7 @@ export function AdminPanel() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-8">
       {/* Private Admin Manifest & BitChord Connect Card */}
       <ManifestStatusPanel
         manifest={manifestInfo}
@@ -1165,824 +1216,940 @@ export function AdminPanel() {
         }}
       />
 
-      {/* Admin Workspace Navigation Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div
-          role="tablist"
-          aria-label="Admin workspace sections"
-          className="inline-flex rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-1"
-        >
-          <button
-            type="button"
-            role="tab"
-            id="admin-tab-pool"
-            aria-selected={activeWorkspaceTab === "pool"}
-            aria-controls="admin-panel-pool"
-            onClick={() => setActiveWorkspaceTab("pool")}
-            className={`inline-flex min-h-[40px] items-center gap-2 rounded-lg px-4 py-2 text-xs font-medium transition-colors sm:text-sm ${
-              activeWorkspaceTab === "pool"
-                ? "border border-[var(--border-hairline)] tab-active-gradient bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
-                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-            }`}
+      {/* Workspace Tabs & Session Lock */}
+      <div className="flex flex-col gap-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div
+            role="tablist"
+            aria-label="Panel admin"
+            className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-surface-container-low border border-outline-variant"
           >
-            <IconServer className="h-4 w-4" />
-            <span>Tidal Account Pool</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            id="admin-tab-catalog"
-            aria-selected={activeWorkspaceTab === "catalog"}
-            aria-controls="admin-panel-catalog"
-            onClick={() => setActiveWorkspaceTab("catalog")}
-            className={`inline-flex min-h-[40px] items-center gap-2 rounded-lg px-4 py-2 text-xs font-medium transition-colors sm:text-sm ${
-              activeWorkspaceTab === "catalog"
-                ? "border border-[var(--border-hairline)] tab-active-gradient bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
-                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-            }`}
-          >
-            <IconSearch className="h-4 w-4" />
-            <span>Search, Player &amp; Download</span>
-          </button>
-        </div>
-
-        <button
-          type="button"
-          onClick={handleLockSession}
-          className="btn-admin-glow inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-        >
-          <IconLock className="h-3.5 w-3.5" />
-          <span>Kunci Sesi</span>
-        </button>
-      </div>
-
-      {/* Tab 1: Tidal Account Pool & Vercel Sync */}
-      <div
-        id="admin-panel-pool"
-        role="tabpanel"
-        aria-labelledby="admin-tab-pool"
-        hidden={activeWorkspaceTab !== "pool"}
-        className="space-y-6"
-      >
-        {/* Main Health & Account Pool Card */}
-        <section className="relative overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6">
-        <div aria-hidden="true" className="lane-accent-bar absolute inset-x-0 top-0" style={{ background: "var(--grad-brand)" }} />
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-base font-semibold text-[var(--text-primary)]">
-              Kesehatan Pool Akun Tidal
-            </h2>
-            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-              Verifikasi OAuth token dan probe API Tidal secara paralel tanpa
-              menampilkan kredensial sensitif.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
             <button
+              ref={poolTabRef}
               type="button"
-              onClick={() => {
-                void runHealthCheck(
-                  adminPassword,
-                  sessionAccounts.length > 0 ? sessionAccounts : undefined
-                );
-              }}
-              disabled={healthLoading}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-lg btn-gradient px-3.5 py-2 text-xs font-medium disabled:opacity-60"
+              role="tab"
+              id="admin-tab-pool"
+              aria-selected={activeWorkspaceTab === "pool"}
+              aria-controls="admin-panel-pool"
+              tabIndex={activeWorkspaceTab === "pool" ? 0 : -1}
+              onClick={() => setActiveWorkspaceTab("pool")}
+              onKeyDown={(e) => handleWorkspaceTabKeyDown(e, "pool")}
+              className={`inline-flex min-h-[44px] sm:min-h-[40px] items-center gap-2 rounded-md px-4 py-2 font-label text-label-lg transition-colors duration-state-change ease-state-change ${
+                activeWorkspaceTab === "pool"
+                  ? "bg-surface-container-high text-on-surface"
+                  : "text-outline hover:text-on-surface"
+              }`}
             >
-              <IconActivity
-                className={`h-3.5 w-3.5 ${healthLoading ? "animate-pulse" : ""}`}
+              <IconDns
+                className={`h-4 w-4 shrink-0 ${
+                  activeWorkspaceTab === "pool" ? "text-primary" : ""
+                }`}
               />
-              <span>
-                {healthLoading ? "Memeriksa..." : "Cek Kesehatan Akun"}
-              </span>
+              <span>Tidal Account Pool</span>
             </button>
 
-            {hasUnhealthyAccounts && (
-              <button
-                type="button"
-                onClick={() => {
-                  void handleCleanUnhealthy();
-                }}
-                disabled={syncLoading}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[var(--status-err-border)] bg-[var(--status-err-bg)] px-3.5 py-2 text-xs font-medium text-[var(--status-err-text)] transition-colors hover:opacity-90 disabled:opacity-60"
-              >
-                <IconTrash className="h-3.5 w-3.5" />
-                <span>Bersihkan Akun Bermasalah</span>
-              </button>
-            )}
+            <button
+              ref={catalogTabRef}
+              type="button"
+              role="tab"
+              id="admin-tab-catalog"
+              aria-selected={activeWorkspaceTab === "catalog"}
+              aria-controls="admin-panel-catalog"
+              tabIndex={activeWorkspaceTab === "catalog" ? 0 : -1}
+              onClick={() => setActiveWorkspaceTab("catalog")}
+              onKeyDown={(e) => handleWorkspaceTabKeyDown(e, "catalog")}
+              className={`inline-flex min-h-[44px] sm:min-h-[40px] items-center gap-2 rounded-md px-4 py-2 font-label text-label-lg transition-colors duration-state-change ease-state-change ${
+                activeWorkspaceTab === "catalog"
+                  ? "bg-surface-container-high text-on-surface"
+                  : "text-outline hover:text-on-surface"
+              }`}
+            >
+              <IconSearch
+                className={`h-4 w-4 shrink-0 ${
+                  activeWorkspaceTab === "catalog" ? "text-primary" : ""
+                }`}
+              />
+              <span>Search, Player &amp; Download</span>
+            </button>
           </div>
+
+          <button
+            type="button"
+            onClick={handleLockSession}
+            className="inline-flex min-h-[44px] sm:min-h-[40px] items-center justify-center gap-2 rounded-md bg-surface-container border border-outline-variant px-4 py-2 font-label text-label-lg text-on-surface hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change"
+          >
+            <IconLock className="h-4 w-4 text-outline shrink-0" />
+            <span>Kunci Sesi</span>
+          </button>
         </div>
 
-        {/* Summary Bar */}
-        {healthSummary && (
-          <div className="mt-4 flex flex-col gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between">
-            <div className="font-mono font-medium text-[var(--text-primary)]">
-              Aktif: {healthSummary.healthy} | Limit 429:{" "}
-              {healthSummary.rateLimited} | Expired: {healthSummary.expired} |
-              Error: {healthSummary.error}
-            </div>
-            <div className="text-[var(--text-muted)]">
-              Diperiksa: {formatCheckedAt(healthSummary.checkedAt)}
-            </div>
-          </div>
-        )}
+        {/* Tab 1: Tidal Account Pool & Vercel Sync */}
+        <div
+          id="admin-panel-pool"
+          role="tabpanel"
+          aria-labelledby="admin-tab-pool"
+          tabIndex={0}
+          hidden={activeWorkspaceTab !== "pool"}
+          className="flex flex-col gap-6"
+        >
+          {/* Main Health & Account Pool Card */}
+          <section className="flex flex-col gap-5 rounded-lg bg-surface-container-low border border-outline-variant p-5 sm:p-6">
+            <header className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex flex-col gap-1">
+                <h2 className="font-headline text-headline-md text-on-surface">
+                  Kesehatan Pool Akun Tidal
+                </h2>
+                <p className="font-body text-body-sm text-on-surface-variant">
+                  Verifikasi OAuth token dan probe API Tidal secara paralel tanpa
+                  menampilkan kredensial sensitif.
+                </p>
+              </div>
 
-        {healthError && (
-          <div className="mt-4 flex items-start gap-2 rounded-lg border border-[var(--status-err-border)] bg-[var(--status-err-bg)] px-3.5 py-2.5 text-xs text-[var(--status-err-text)]">
-            <IconAlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{healthError}</span>
-          </div>
-        )}
-
-        {expiredCleanedNotice && (
-          <div className="mt-4 flex items-start gap-2 rounded-lg border border-[var(--status-ok-border)] bg-[var(--status-ok-bg)] px-3.5 py-2.5 text-xs text-[var(--status-ok-text)]">
-            <IconCheck className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{expiredCleanedNotice}</span>
-          </div>
-        )}
-
-        {/* Server Health Results List */}
-        <div className="mt-4 divide-y divide-[var(--border-hairline)] rounded-lg border border-[var(--border-hairline)]">
-          {healthResults.length === 0 ? (
-            <div className="px-4 py-6 text-center text-xs text-[var(--text-muted)]">
-              {healthLoading
-                ? "Menjalankan probe akun..."
-                : "Belum ada akun terkonfigurasi. Gunakan tombol 'Login dengan Tidal' di bawah untuk menambah akun baru secara instan."}
-            </div>
-          ) : (
-            healthResults.map((item) => {
-              const badge = getHealthBadge(item.status);
-              return (
-                <div
-                  key={`${item.index}-${item.label}`}
-                  className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void runHealthCheck(
+                      adminPassword,
+                      sessionAccounts.length > 0 ? sessionAccounts : undefined
+                    );
+                  }}
+                  disabled={healthLoading}
+                  className="inline-flex min-h-[44px] sm:min-h-[40px] items-center justify-center gap-2 rounded-md bg-primary text-on-primary hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary px-4 py-2 font-label text-label-lg transition-colors duration-state-change ease-state-change disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs font-semibold text-[var(--text-primary)]">
-                        {item.label}
-                      </span>
-                      <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
-                        {item.countryCode}
-                      </span>
-                      <span
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium ${badge.classes}`}
-                      >
-                        <span
-                          className={`h-1.5 w-1.5 rounded-full ${badge.dotClass}`}
-                        />
-                        {healthLoading ? "Memeriksa..." : badge.label}
-                      </span>
-                    </div>
+                  <IconMonitoring
+                    className={`h-4 w-4 shrink-0 ${healthLoading ? "animate-pulse" : ""}`}
+                  />
+                  <span>
+                    {healthLoading ? "Memeriksa..." : "Cek Kesehatan Akun"}
+                  </span>
+                </button>
 
-                    <div className="text-xs text-[var(--text-secondary)]">
-                      {item.status === "expired" ? (
-                        <span>
-                          {item.detail ? `${item.detail}. ` : ""}
-                          Token kedaluwarsa, silakan login ulang via tombol Login di bawah.
+                {hasUnhealthyAccounts && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void handleCleanUnhealthy();
+                    }}
+                    disabled={syncLoading}
+                    className="inline-flex min-h-[44px] sm:min-h-[40px] items-center justify-center gap-2 rounded-md border border-error bg-error-container px-4 py-2 font-label text-label-lg text-on-error-container transition-colors duration-state-change ease-state-change hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <IconTrash className="h-4 w-4 shrink-0" />
+                    <span>Bersihkan Akun Bermasalah</span>
+                  </button>
+                )}
+              </div>
+            </header>
+
+            {/* Summary Strip */}
+            {healthSummary && (
+              <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-2.5 rounded-md bg-surface-container-lowest border border-outline-variant">
+                <div className="flex flex-wrap items-center gap-3 font-mono text-mono-sm tabular-nums">
+                  <span className="text-success">
+                    Aktif: {healthSummary.healthy}
+                  </span>
+                  <span className="text-outline-variant" aria-hidden="true">
+                    |
+                  </span>
+                  <span className="text-on-surface-variant">
+                    Limit 429: {healthSummary.rateLimited}
+                  </span>
+                  <span className="text-outline-variant" aria-hidden="true">
+                    |
+                  </span>
+                  <span className="text-on-surface-variant">
+                    Expired: {healthSummary.expired}
+                  </span>
+                  <span className="text-outline-variant" aria-hidden="true">
+                    |
+                  </span>
+                  <span className="text-on-surface-variant">
+                    Error: {healthSummary.error}
+                  </span>
+                </div>
+                <span className="font-mono text-mono-sm text-outline tabular-nums">
+                  Diperiksa: {formatCheckedAt(healthSummary.checkedAt)}
+                </span>
+              </div>
+            )}
+
+            {healthError && (
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 rounded-md border border-error bg-error-container px-4 py-3 text-body-sm text-on-error-container"
+              >
+                <IconAlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{healthError}</span>
+              </div>
+            )}
+
+            {expiredCleanedNotice && (
+              <div
+                role="status"
+                className="flex items-start gap-2.5 rounded-md border border-success bg-success-container px-4 py-3 text-body-sm text-on-success-container"
+              >
+                <IconCheck className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{expiredCleanedNotice}</span>
+              </div>
+            )}
+
+            {/* Server Health Results List */}
+            <div className="flex flex-col gap-2.5">
+              {healthResults.length === 0 ? (
+                <div className="rounded-md bg-surface-container-lowest border border-outline-variant px-4 py-6 text-center font-body text-body-sm text-outline">
+                  {healthLoading
+                    ? "Menjalankan probe akun..."
+                    : "Belum ada akun terkonfigurasi. Gunakan tombol 'Login dengan Tidal' di bawah untuk menambah akun baru secara instan."}
+                </div>
+              ) : (
+                healthResults.map((item) => {
+                  const badge = getHealthBadge(item.status);
+                  return (
+                    <div
+                      key={`${item.index}-${item.label}`}
+                      className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-md bg-surface-container border border-outline-variant"
+                    >
+                      <div className="flex min-w-0 flex-col gap-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-mono-md text-on-surface">
+                            {item.label}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-sm bg-surface-container-high text-on-surface-variant font-label text-label-sm">
+                            {item.countryCode}
+                          </span>
+                          <span
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-label text-label-sm ${badge.classes}`}
+                          >
+                            <span
+                              className={`h-2 w-2 rounded-full ${badge.dotClass}`}
+                              aria-hidden="true"
+                            />
+                            <span>
+                              {healthLoading ? "Memeriksa..." : badge.label}
+                            </span>
+                          </span>
+                        </div>
+
+                        <div className="font-mono text-mono-sm text-outline">
+                          {item.status === "expired" ? (
+                            <span>
+                              {item.detail ? `${item.detail}. ` : ""}
+                              Token kedaluwarsa, silakan login ulang via tombol
+                              Login di bawah.
+                            </span>
+                          ) : (
+                            <span>
+                              {item.detail || "Tidak ada detail tambahan."}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-4">
+                        <span className="font-mono text-mono-sm text-on-surface-variant tabular-nums">
+                          {item.httpStatus !== null
+                            ? `HTTP ${item.httpStatus} · ${item.latencyMs} ms`
+                            : `${item.latencyMs} ms`}
                         </span>
-                      ) : (
-                        <span>{item.detail || "Tidak ada detail tambahan."}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void handleDeleteServerAccount(item.label);
+                          }}
+                          disabled={syncLoading}
+                          aria-label={`Hapus ${item.label}`}
+                          title={`Hapus akun ${item.label} dari Vercel`}
+                          className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] items-center justify-center p-2 rounded-md bg-surface-container-low border border-outline-variant text-on-surface-variant hover:bg-error-container hover:text-on-error-container hover:border-error-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <IconTrash className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Newly Added Session Accounts (before Vercel Sync) */}
+            {sessionAccounts.length > 0 && (
+              <div className="flex flex-col gap-2 pt-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-label text-label-sm uppercase tracking-wider text-on-surface-variant">
+                    Akun Sesi Baru ({sessionAccounts.length})
+                  </h3>
+                  <span className="font-body text-body-sm text-outline">
+                    Siap diuji atau disinkronkan ke Vercel
+                  </span>
+                </div>
+                <div className="flex flex-col gap-2">
+                  {sessionAccounts.map((acc) => (
+                    <div
+                      key={acc.id}
+                      className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-md bg-surface-container border border-outline-variant"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-mono-md text-on-surface">
+                          {acc.id}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-sm bg-surface-container-high text-on-surface-variant font-label text-label-sm">
+                          {acc.countryCode}
+                        </span>
+                        <span className="font-mono text-mono-sm text-outline">
+                          Sumber:{" "}
+                          {acc.source === "device" ? "Device Flow" : "Manual"}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveSessionAccount(acc.id)}
+                        aria-label={`Hapus akun sesi ${acc.id}`}
+                        className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] items-center justify-center p-2 rounded-md bg-surface-container-low border border-outline-variant text-on-surface-variant hover:bg-error-container hover:text-on-error-container hover:border-error-container transition-colors duration-state-change ease-state-change"
+                      >
+                        <IconTrash className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* NetEase Custom API URL */}
+            <div className="pt-4 border-t border-outline-variant">
+              <label
+                htmlFor="vercel-sync-netease-api-url"
+                className="flex flex-col gap-2"
+              >
+                <span className="font-label text-label-lg text-on-surface">
+                  NETEASE_API_URL{" "}
+                  <span className="font-normal text-outline">
+                    (Opsional, Custom NeteaseCloudMusicApi)
+                  </span>
+                </span>
+                <input
+                  id="vercel-sync-netease-api-url"
+                  type="url"
+                  value={neteaseApiUrlInput}
+                  onChange={(e) => setNeteaseApiUrlInput(e.target.value)}
+                  placeholder="https://netease-api.example.com"
+                  aria-describedby="netease-hint"
+                  className="min-h-[44px] w-full rounded-md bg-surface-container-lowest border border-outline-variant px-4 py-2 font-mono text-mono-md text-on-surface placeholder:text-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors duration-state-change ease-state-change"
+                />
+                <span
+                  id="netease-hint"
+                  className="font-body text-body-sm text-outline"
+                >
+                  Kosongkan untuk menggunakan direct client bawaan ke{" "}
+                  <code className="font-mono text-mono-sm text-on-surface-variant">
+                    music.163.com
+                  </code>
+                  . Jika diisi URL{" "}
+                  <code className="font-mono text-mono-sm text-on-surface-variant">
+                    http(s)://
+                  </code>
+                  , Vercel Sync menyimpan variabel secara privat.
+                </span>
+              </label>
+            </div>
+
+            {/* Footer Sync Bar */}
+            <footer className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-outline-variant">
+              <span className="font-body text-body-sm text-on-surface-variant">
+                Sinkronkan daftar akun ke{" "}
+                <code className="font-mono text-mono-sm text-on-surface">
+                  TIDAL_ACCOUNTS
+                </code>{" "}
+                dan{" "}
+                <code className="font-mono text-mono-sm text-on-surface">
+                  NETEASE_API_URL
+                </code>{" "}
+                di Vercel lalu picu redeploy.
+              </span>
+              <button
+                type="button"
+                onClick={handleVercelSync}
+                disabled={syncLoading}
+                className="inline-flex min-h-[44px] sm:min-h-[40px] shrink-0 items-center justify-center gap-2 rounded-md bg-surface-container border border-outline-variant px-4 py-2 font-label text-label-lg text-on-surface hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <IconCloudUpload
+                  className={`h-4 w-4 text-primary shrink-0 ${syncLoading ? "animate-pulse" : ""}`}
+                />
+                <span>
+                  {syncLoading
+                    ? "Menyimpan..."
+                    : "Simpan & Redeploy ke Vercel"}
+                </span>
+              </button>
+            </footer>
+
+            {syncResult && (
+              <div
+                role={syncResult.ok ? "status" : "alert"}
+                className={`flex flex-col gap-2.5 rounded-md border px-4 py-3 text-body-sm ${
+                  syncResult.ok
+                    ? "border-success bg-success-container text-on-success-container"
+                    : "border-warning bg-warning-container text-on-warning-container"
+                }`}
+              >
+                <div className="flex items-start gap-2.5">
+                  {syncResult.ok ? (
+                    <IconCheck className="mt-0.5 h-4 w-4 shrink-0" />
+                  ) : (
+                    <IconAlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  )}
+                  <div className="flex flex-col gap-1">
+                    <p className="font-medium">{syncResult.message}</p>
+                    {syncResult.deploymentUrl && (
+                      <a
+                        href={syncResult.deploymentUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 underline font-label text-label-lg"
+                      >
+                        <span>Lihat Deployment</span>
+                        <IconExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    )}
+                  </div>
+                </div>
+
+                {syncResult.fallbackJson && (
+                  <div className="flex flex-col gap-2 pt-2 border-t border-outline-variant/40">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono text-mono-sm font-medium">
+                        Salin nilai TIDAL_ACCOUNTS JSON secara manual:
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyFallbackJson()}
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-sm border border-current px-2.5 py-1 font-label text-label-sm"
+                      >
+                        {fallbackCopied ? (
+                          <>
+                            <IconCheck className="h-3.5 w-3.5" />
+                            <span>Tersalin</span>
+                          </>
+                        ) : (
+                          <>
+                            <IconCopy className="h-3.5 w-3.5" />
+                            <span>Salin JSON</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                    <pre className="max-h-40 overflow-auto rounded-md border border-outline-variant bg-surface-container-lowest p-3 font-mono text-mono-sm text-on-surface">
+                      {syncResult.fallbackJson}
+                    </pre>
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+
+          {/* Add Tidal Account Card */}
+          <section className="flex flex-col rounded-lg bg-surface-container-low border border-outline-variant overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setCardOpen((prev) => !prev)}
+              aria-expanded={cardOpen}
+              className="flex w-full items-center justify-between gap-4 p-5 sm:p-6 text-left transition-colors duration-state-change ease-state-change hover:bg-surface-container"
+            >
+              <div className="flex items-start gap-2.5">
+                <IconPersonAdd className="mt-0.5 h-5 w-5 text-primary shrink-0" />
+                <div className="flex flex-col gap-1">
+                  <h2 className="font-headline text-headline-md text-on-surface">
+                    Tambah Akun Tidal
+                  </h2>
+                  <p className="font-body text-body-sm text-on-surface-variant">
+                    Login otomatis via popup Tidal (pre-filled code, auto-close,
+                    auto-save ke Vercel) atau tambah manual.
+                  </p>
+                </div>
+              </div>
+              <IconChevronDown
+                className={`h-4 w-4 shrink-0 text-outline transition-transform duration-state-change ${
+                  cardOpen ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+
+            {cardOpen && (
+              <div className="flex flex-col gap-4 border-t border-outline-variant p-5 sm:p-6">
+                <div
+                  role="tablist"
+                  aria-label="Metode tambah akun"
+                  className="inline-flex self-start flex-wrap items-center gap-1 p-1 rounded-md bg-surface-container-lowest border border-outline-variant"
+                >
+                  <button
+                    ref={autoModeTabRef}
+                    type="button"
+                    role="tab"
+                    id="tab-add-auto"
+                    aria-selected={addMode === "auto"}
+                    aria-controls="panel-add-auto"
+                    tabIndex={addMode === "auto" ? 0 : -1}
+                    onClick={() => setAddMode("auto")}
+                    onKeyDown={(e) => handleAddModeKeyDown(e, "auto")}
+                    className={`min-h-[40px] sm:min-h-[34px] px-4 py-1.5 rounded-sm font-label text-label-lg transition-colors duration-state-change ease-state-change ${
+                      addMode === "auto"
+                        ? "bg-surface-container-high text-on-surface"
+                        : "text-outline hover:text-on-surface"
+                    }`}
+                  >
+                    Otomatis (Popup Tidal)
+                  </button>
+                  <button
+                    ref={manualModeTabRef}
+                    type="button"
+                    role="tab"
+                    id="tab-add-manual"
+                    aria-selected={addMode === "manual"}
+                    aria-controls="panel-add-manual"
+                    tabIndex={addMode === "manual" ? 0 : -1}
+                    onClick={() => setAddMode("manual")}
+                    onKeyDown={(e) => handleAddModeKeyDown(e, "manual")}
+                    className={`min-h-[40px] sm:min-h-[34px] px-4 py-1.5 rounded-sm font-label text-label-lg transition-colors duration-state-change ease-state-change ${
+                      addMode === "manual"
+                        ? "bg-surface-container-high text-on-surface"
+                        : "text-outline hover:text-on-surface"
+                    }`}
+                  >
+                    Tambah Manual
+                  </button>
+                </div>
+
+                {addMode === "auto" ? (
+                  <div
+                    role="tabpanel"
+                    id="panel-add-auto"
+                    aria-labelledby="tab-add-auto"
+                    tabIndex={0}
+                    className="flex flex-col gap-4"
+                  >
+                    <p className="font-body text-body-sm text-on-surface-variant">
+                      Masuk ke akun Tidal melalui halaman resmi{" "}
+                      <code className="font-mono text-mono-sm text-on-surface">
+                        login.tidal.com
+                      </code>
+                      . Negara dan token akun dideteksi otomatis.
+                    </p>
+
+                    {/* Auto-Save & Redeploy Checkbox */}
+                    <label
+                      htmlFor="auto-save-toggle"
+                      className="flex items-center gap-3 p-4 rounded-md bg-surface-container border border-outline-variant cursor-pointer"
+                    >
+                      <input
+                        id="auto-save-toggle"
+                        type="checkbox"
+                        checked={autoSaveEnabled}
+                        onChange={(e) => setAutoSaveEnabled(e.target.checked)}
+                        className="h-4 w-4 shrink-0 rounded-sm bg-surface-container-lowest border-outline text-primary focus:ring-primary"
+                      />
+                      <span className="font-body text-body-sm text-on-surface select-none">
+                        Auto-Simpan ke Vercel &amp; Pemicu Redeploy Otomatis{" "}
+                        <span className="text-outline">
+                          (Perbarui TIDAL_ACCOUNTS saat login selesai)
+                        </span>
+                      </span>
+                    </label>
+
+                    {/* Primary Action Button */}
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={handleStartTidalLogin}
+                        disabled={
+                          flowState === "starting" ||
+                          flowState === "waiting_user"
+                        }
+                        className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md bg-primary text-on-primary hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary px-5 py-2.5 font-label text-label-lg transition-colors duration-state-change ease-state-change disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        {flowState === "starting" ||
+                        flowState === "waiting_user" ? (
+                          <IconRefresh className="h-4 w-4 animate-spin shrink-0" />
+                        ) : (
+                          <IconLogin className="h-4 w-4 shrink-0" />
+                        )}
+                        <span>
+                          {flowState === "starting"
+                            ? "Membuka Popup Tidal..."
+                            : flowState === "waiting_user"
+                              ? "Menunggu Otorisasi Tidal..."
+                              : "Login dengan Tidal"}
+                        </span>
+                      </button>
+
+                      {(flowState === "starting" ||
+                        flowState === "waiting_user") && (
+                        <button
+                          type="button"
+                          onClick={handleCancelFlow}
+                          className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md bg-surface-container border border-outline-variant px-4 py-2.5 font-label text-label-lg text-on-surface hover:bg-surface-container-high transition-colors duration-state-change ease-state-change"
+                        >
+                          <span>Batalkan</span>
+                        </button>
                       )}
                     </div>
-                  </div>
 
-                  <div className="flex shrink-0 items-center gap-3 font-mono text-[11px] text-[var(--text-muted)]">
-                    {item.httpStatus !== null && (
-                      <span>HTTP {item.httpStatus}</span>
-                    )}
-                    <span>{item.latencyMs} ms</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void handleDeleteServerAccount(item.label);
-                      }}
-                      disabled={syncLoading}
-                      aria-label={`Hapus akun ${item.label}`}
-                      title={`Hapus akun ${item.label} dari Vercel`}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] transition-colors hover:border-[var(--status-err-border)] hover:text-[var(--status-err-text)] disabled:opacity-50"
-                    >
-                      <IconTrash className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
-
-        {/* Newly Added Session Accounts (before Vercel Sync) */}
-        {sessionAccounts.length > 0 && (
-          <div className="mt-5">
-            <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
-                Akun Sesi Baru ({sessionAccounts.length})
-              </h3>
-              <span className="text-[11px] text-[var(--text-muted)]">
-                Siap diuji atau disinkronkan ke Vercel
-              </span>
-            </div>
-            <div className="divide-y divide-[var(--border-hairline)] rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)]">
-              {sessionAccounts.map((acc) => (
-                <div
-                  key={acc.id}
-                  className="flex items-center justify-between gap-3 px-3.5 py-2.5"
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-xs font-medium text-[var(--text-primary)]">
-                      {acc.id}
-                    </span>
-                    <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
-                      {acc.countryCode}
-                    </span>
-                    <span className="text-[11px] text-[var(--text-muted)]">
-                      Sumber: {acc.source === "device" ? "Device Flow" : "Manual"}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveSessionAccount(acc.id)}
-                    aria-label={`Hapus akun sesi ${acc.id}`}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-colors hover:text-[var(--status-err-text)]"
-                  >
-                    <IconTrash className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Save & Redeploy to Vercel */}
-        <div className="mt-5 space-y-4 border-t border-[var(--border-hairline)] pt-5">
-          <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5">
-            <label
-              htmlFor="vercel-sync-netease-api-url"
-              className="block text-xs font-medium text-[var(--text-primary)]"
-            >
-              NETEASE_API_URL{" "}
-              <span className="font-normal text-[var(--text-muted)]">
-                (Opsional — Custom NeteaseCloudMusicApi)
-              </span>
-            </label>
-            <input
-              id="vercel-sync-netease-api-url"
-              type="url"
-              value={neteaseApiUrlInput}
-              onChange={(e) => setNeteaseApiUrlInput(e.target.value)}
-              placeholder="https://netease-api.example.com"
-              className="mt-1.5 min-h-[40px] w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 font-mono text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-solid)] focus:outline-none"
-            />
-            <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">
-              Kosongkan untuk menggunakan direct client bawaan ke{" "}
-              <code className="font-mono text-[var(--text-secondary)]">
-                music.163.com
-              </code>
-              . Jika diisi URL{" "}
-              <code className="font-mono text-[var(--text-secondary)]">
-                http(s)://
-              </code>
-              , Vercel Sync akan menyimpan{" "}
-              <code className="font-mono text-[var(--text-secondary)]">
-                NETEASE_API_URL
-              </code>{" "}
-              secara privat (tidak pernah terekspos ke publik).
-            </p>
-          </div>
-
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-xs text-[var(--text-secondary)]">
-              Sinkronkan daftar akun sesi ke{" "}
-              <code className="font-mono text-[var(--text-primary)]">
-                TIDAL_ACCOUNTS
-              </code>{" "}
-              (dan{" "}
-              <code className="font-mono text-[var(--text-primary)]">
-                NETEASE_API_URL
-              </code>{" "}
-              bila diisi) di Vercel lalu picu redeploy.
-            </p>
-            <button
-              type="button"
-              onClick={handleVercelSync}
-              disabled={syncLoading}
-              className="btn-admin-glow inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface)] disabled:opacity-60"
-            >
-              <IconRefresh
-                className={`h-3.5 w-3.5 ${syncLoading ? "animate-spin" : ""}`}
-              />
-              <span>
-                {syncLoading ? "Menyimpan..." : "Simpan & Redeploy ke Vercel"}
-              </span>
-            </button>
-          </div>
-        </div>
-
-        {syncResult && (
-          <div
-            className={`mt-4 space-y-2 rounded-lg border px-4 py-3 text-xs ${
-              syncResult.ok
-                ? "border-[var(--status-ok-border)] bg-[var(--status-ok-bg)] text-[var(--status-ok-text)]"
-                : "border-[var(--status-warn-border)] bg-[var(--status-warn-bg)] text-[var(--status-warn-text)]"
-            }`}
-          >
-            <div className="flex items-start gap-2">
-              {syncResult.ok ? (
-                <IconCheck className="mt-0.5 h-4 w-4 shrink-0" />
-              ) : (
-                <IconAlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              )}
-              <div className="space-y-1">
-                <p className="font-medium">{syncResult.message}</p>
-                {syncResult.deploymentUrl && (
-                  <a
-                    href={syncResult.deploymentUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 underline"
-                  >
-                    <span>Lihat Deployment</span>
-                    <IconExternalLink className="h-3 w-3" />
-                  </a>
-                )}
-              </div>
-            </div>
-
-            {syncResult.fallbackJson && (
-              <div className="mt-2 space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-[11px] font-medium">
-                    Salin nilai TIDAL_ACCOUNTS JSON secara manual:
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleCopyFallbackJson()}
-                    className="inline-flex items-center gap-1 rounded border border-current px-2 py-1 text-[11px] font-medium"
-                  >
-                    {fallbackCopied ? (
-                      <>
-                        <IconCheck className="h-3 w-3" />
-                        <span>Tersalin</span>
-                      </>
-                    ) : (
-                      <>
-                        <IconCopy className="h-3 w-3" />
-                        <span>Salin JSON</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-                <pre className="max-h-40 overflow-auto rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2.5 font-mono text-[11px] text-[var(--text-primary)]">
-                  {syncResult.fallbackJson}
-                </pre>
-              </div>
-            )}
-          </div>
-        )}
-      </section>
-
-      {/* Auto-Flow Tidal Login & Manual Card */}
-      <section className="relative overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-        <div aria-hidden="true" className="lane-accent-bar absolute inset-x-0 top-0" style={{ background: "var(--grad-warm)" }} />
-        <button
-          type="button"
-          onClick={() => setCardOpen((prev) => !prev)}
-          aria-expanded={cardOpen}
-          className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-[var(--bg-subtle)] sm:px-6"
-        >
-          <div className="flex items-center gap-2.5">
-            <IconLink className="h-4 w-4 text-[var(--accent-solid)]" />
-            <div>
-              <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                Tambah Akun Tidal
-              </h2>
-              <p className="text-xs text-[var(--text-secondary)]">
-                Login otomatis dengan popup Tidal (pre-filled code, auto-close,
-                auto-save ke Vercel) atau tambah manual.
-              </p>
-            </div>
-          </div>
-          <IconChevronDown
-            className={`h-4 w-4 shrink-0 text-[var(--text-secondary)] transition-transform ${
-              cardOpen ? "rotate-180" : ""
-            }`}
-          />
-        </button>
-
-        {cardOpen && (
-          <div className="border-t border-[var(--border-hairline)] px-5 py-5 sm:px-6">
-            <div className="mb-4 inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-1">
-              <button
-                type="button"
-                onClick={() => setAddMode("auto")}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                  addMode === "auto"
-                    ? "tab-active-gradient bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
-                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                }`}
-              >
-                Otomatis (Popup Tidal)
-              </button>
-              <button
-                type="button"
-                onClick={() => setAddMode("manual")}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                  addMode === "manual"
-                    ? "tab-active-gradient bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
-                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                }`}
-              >
-                Tambah Manual
-              </button>
-            </div>
-
-            {addMode === "auto" ? (
-              <div className="space-y-4">
-                <p className="text-xs text-[var(--text-secondary)]">
-                  Klik tombol di bawah untuk langsung masuk ke akun Tidal melalui halaman resmi login.tidal.com. Negara dan token akun dideteksi otomatis.
-                </p>
-
-                {/* Auto-Save & Redeploy Toggle */}
-                <div className="flex items-center gap-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3.5 py-2.5">
-                  <input
-                    id="auto-save-toggle"
-                    type="checkbox"
-                    checked={autoSaveEnabled}
-                    onChange={(e) => setAutoSaveEnabled(e.target.checked)}
-                    className="h-4 w-4 rounded border-[var(--border-hairline)] text-[var(--accent-solid)] focus:ring-0"
-                  />
-                  <label
-                    htmlFor="auto-save-toggle"
-                    className="cursor-pointer text-xs text-[var(--text-primary)] select-none"
-                  >
-                    <span className="font-medium">
-                      Auto-Simpan ke Vercel & Pemicu Redeploy Otomatis
-                    </span>{" "}
-                    <span className="text-[var(--text-muted)]">
-                      (Langsung memperbarui TIDAL_ACCOUNTS dan redeploy saat login selesai)
-                    </span>
-                  </label>
-                </div>
-
-                {/* Primary Action Button */}
-                <div className="flex flex-wrap items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={handleStartTidalLogin}
-                    disabled={
-                      flowState === "starting" || flowState === "waiting_user"
-                    }
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-lg btn-gradient px-5 py-2.5 text-sm font-medium disabled:opacity-60"
-                  >
-                    {flowState === "starting" || flowState === "waiting_user" ? (
-                      <IconRefresh className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <IconLink className="h-4 w-4" />
-                    )}
-                    <span>
-                      {flowState === "starting"
-                        ? "Membuka Popup Tidal..."
-                        : flowState === "waiting_user"
-                          ? "Menunggu Otorisasi Tidal..."
-                          : "Login dengan Tidal"}
-                    </span>
-                  </button>
-
-                  {(flowState === "starting" || flowState === "waiting_user") && (
-                    <button
-                      type="button"
-                      onClick={handleCancelFlow}
-                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] px-4 py-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)]"
-                    >
-                      <span>Batalkan</span>
-                    </button>
-                  )}
-                </div>
-
-                {/* Active Progress Status Banner */}
-                {flowState === "waiting_user" && (
-                  <div className="space-y-3 rounded-lg border border-[var(--accent-solid)]/30 bg-[var(--accent-solid)]/5 p-4">
-                    <div className="flex items-start gap-3">
-                      <IconRefresh className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-[var(--accent-solid)]" />
-                      <div className="space-y-1">
-                        <p className="text-xs font-medium text-[var(--text-primary)]">
-                          {flowMessage}
-                        </p>
-                        <p className="text-[11px] text-[var(--text-secondary)]">
-                          Jendela popup Tidal sedang terbuka. Setelah Anda mengonfirmasi,
-                          jendela akan tertutup otomatis.
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Pre-filled Code and Fallback Link */}
-                    {activeUserCode && (
-                      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-hairline)] pt-3">
-                        <div className="flex items-center gap-2">
-                          <span className="text-[11px] text-[var(--text-muted)]">
-                            Kode Verifikasi:
-                          </span>
-                          <code className="rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-sm font-semibold tracking-wider text-[var(--text-primary)]">
-                            {activeUserCode}
-                          </code>
-                          <button
-                            type="button"
-                            onClick={handleCopyCode}
-                            className="inline-flex items-center gap-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                          >
-                            {codeCopied ? (
-                              <>
-                                <IconCheck className="h-3 w-3" />
-                                <span>Tersalin</span>
-                              </>
-                            ) : (
-                              <>
-                                <IconCopy className="h-3 w-3" />
-                                <span>Salin</span>
-                              </>
-                            )}
-                          </button>
-                        </div>
-
-                        {activeVerificationUrl && (
-                          <div className="flex flex-wrap items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={handleReopenPopup}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-                            >
-                              <span>Buka Ulang Popup</span>
-                              <IconExternalLink className="h-3 w-3" />
-                            </button>
-                            <a
-                              href={activeVerificationUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-                            >
-                              <span>Tab Baru</span>
-                              <IconExternalLink className="h-3 w-3" />
-                            </a>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {popupBlocked && (
-                      <div className="flex items-start gap-2 rounded border border-[var(--status-warn-border)] bg-[var(--status-warn-bg)] p-2.5 text-xs text-[var(--status-warn-text)]">
-                        <IconAlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                        <div>
-                          <p className="font-medium">Popup terblokir oleh browser.</p>
-                          <p className="mt-0.5">
-                            Gunakan tombol &quot;Tab Baru&quot; di atas untuk
-                            membuka tautan Tidal secara manual. Polling tetap berjalan.
-                          </p>
-                        </div>
-                      </div>
-                    )}
-
-                    {!popupBlocked && popupClosedEarly && (
-                      <div className="flex items-start gap-2 rounded border border-[var(--status-warn-border)] bg-[var(--status-warn-bg)] p-2.5 text-xs text-[var(--status-warn-text)]">
-                        <IconAlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                        <div>
-                          <p className="font-medium">
-                            Popup ditutup sebelum otorisasi selesai.
-                          </p>
-                          <p className="mt-0.5">
-                            Klik &quot;Buka Ulang Popup&quot; jika Anda belum menyelesaikan login di Tidal, atau klik &quot;Batalkan&quot;.
-                          </p>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Error Banner */}
-                {flowError && (
-                  <div className="flex items-start gap-2 rounded-lg border border-[var(--status-err-border)] bg-[var(--status-err-bg)] px-3.5 py-2.5 text-xs text-[var(--status-err-text)]">
-                    <IconAlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                    <span>{flowError}</span>
-                  </div>
-                )}
-
-                {/* Success Card with Vercel Status */}
-                {flowState === "success" && flowSuccessData && (
-                  <div className="space-y-3 rounded-lg border border-[var(--status-ok-border)] bg-[var(--status-ok-bg)] p-4 text-xs text-[var(--status-ok-text)]">
-                    <div className="flex items-start gap-2.5">
-                      <IconCheck className="mt-0.5 h-4 w-4 shrink-0" />
-                      <div className="space-y-1">
-                        <p className="font-semibold text-sm">
-                          Akun Tidal Berhasil Ditambahkan
-                        </p>
-                        {flowSuccessData.accountSummary && (
-                          <div className="flex flex-wrap items-center gap-2 pt-1 font-mono text-[11px]">
-                            <span className="rounded border border-current/20 bg-white/10 px-2 py-0.5">
-                              ID: {flowSuccessData.accountSummary.id}
-                            </span>
-                            <span className="rounded border border-current/20 bg-white/10 px-2 py-0.5">
-                              Negara: {flowSuccessData.accountSummary.countryCode}
-                            </span>
-                            {flowSuccessData.accountSummary.username && (
-                              <span className="flex items-center gap-1 rounded border border-current/20 bg-white/10 px-2 py-0.5">
-                                <IconUser className="h-3 w-3" />
-                                {flowSuccessData.accountSummary.username}
-                              </span>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {flowSuccessData.savedToVercel ? (
-                      <div className="rounded border border-current/20 bg-white/10 p-2.5">
-                        <div className="flex items-center gap-2">
-                          <IconCheck className="h-3.5 w-3.5 shrink-0" />
-                          <span className="font-medium">
-                            Tersimpan ke Vercel Environment (Total:{" "}
-                            {flowSuccessData.totalAccounts ?? "—"} akun) & Redeploy Dipicu!
-                          </span>
-                        </div>
-                        <p className="mt-1 text-[11px] opacity-90">
-                          Perubahan akan segera aktif dalam 1-2 menit setelah build selesai.
-                        </p>
-                      </div>
-                    ) : (
-                      <div className="space-y-2 rounded border border-[var(--status-warn-border)] bg-[var(--status-warn-bg)] p-3 text-[var(--status-warn-text)]">
-                        <div className="flex items-start gap-2">
-                          <IconAlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                          <div>
-                            <p className="font-medium">
-                              Akun diterima, namun auto-save Vercel tidak berjalan.
+                    {/* Active Progress Status Banner */}
+                    {flowState === "waiting_user" && (
+                      <div className="flex flex-col gap-3 rounded-md border border-primary bg-surface-container p-4">
+                        <div className="flex items-start gap-3">
+                          <IconRefresh className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-primary" />
+                          <div className="flex flex-col gap-1">
+                            <p className="font-label text-label-lg text-on-surface">
+                              {flowMessage}
                             </p>
-                            <p className="mt-0.5 text-[11px]">
-                              {flowSuccessData.saveError ||
-                                "VERCEL_TOKEN atau VERCEL_PROJECT_ID belum dikonfigurasi di server."}
+                            <p className="font-body text-body-sm text-on-surface-variant">
+                              Jendela popup Tidal sedang terbuka. Setelah Anda
+                              mengonfirmasi, jendela akan tertutup otomatis.
                             </p>
                           </div>
                         </div>
 
-                        {flowSuccessData.mergedAccountsJson && (
-                          <div className="mt-2 space-y-1.5">
-                            <div className="flex items-center justify-between">
-                              <span className="font-mono text-[11px] font-medium">
-                                Salin nilai TIDAL_ACCOUNTS JSON untuk Vercel:
+                        {activeUserCode && (
+                          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-outline-variant pt-3">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-body text-body-sm text-outline">
+                                Kode Verifikasi:
                               </span>
+                              <code className="rounded-sm border border-outline-variant bg-surface-container-lowest px-2.5 py-1 font-mono text-mono-md font-semibold tracking-wider text-on-surface">
+                                {activeUserCode}
+                              </code>
                               <button
                                 type="button"
-                                onClick={() =>
-                                  handleCopyFallbackJson(
-                                    flowSuccessData.mergedAccountsJson
-                                  )
-                                }
-                                className="inline-flex items-center gap-1 rounded border border-current px-2 py-1 text-[11px] font-medium"
+                                onClick={handleCopyCode}
+                                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-sm border border-outline-variant bg-surface-container-low px-2.5 py-1 font-label text-label-sm text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors duration-state-change ease-state-change"
                               >
-                                {fallbackCopied ? (
+                                {codeCopied ? (
                                   <>
-                                    <IconCheck className="h-3 w-3" />
+                                    <IconCheck className="h-3.5 w-3.5 text-success" />
                                     <span>Tersalin</span>
                                   </>
                                 ) : (
                                   <>
-                                    <IconCopy className="h-3 w-3" />
-                                    <span>Salin JSON</span>
+                                    <IconCopy className="h-3.5 w-3.5" />
+                                    <span>Salin</span>
                                   </>
                                 )}
                               </button>
                             </div>
-                            <pre className="max-h-36 overflow-auto rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2 font-mono text-[11px] text-[var(--text-primary)]">
-                              {flowSuccessData.mergedAccountsJson}
-                            </pre>
+
+                            {activeVerificationUrl && (
+                              <div className="flex flex-wrap items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={handleReopenPopup}
+                                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-outline-variant bg-surface-container-low px-3 py-1.5 font-label text-label-sm text-on-surface hover:bg-surface-container-high transition-colors duration-state-change ease-state-change"
+                                >
+                                  <span>Buka Ulang Popup</span>
+                                  <IconExternalLink className="h-3.5 w-3.5" />
+                                </button>
+                                <a
+                                  href={activeVerificationUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-outline-variant bg-surface-container-low px-3 py-1.5 font-label text-label-sm text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors duration-state-change ease-state-change"
+                                >
+                                  <span>Tab Baru</span>
+                                  <IconExternalLink className="h-3.5 w-3.5" />
+                                </a>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {popupBlocked && (
+                          <div
+                            role="alert"
+                            className="flex items-start gap-2 rounded-md border border-warning bg-warning-container p-3 text-body-sm text-on-warning-container"
+                          >
+                            <IconAlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                            <div>
+                              <p className="font-medium">
+                                Popup terblokir oleh browser.
+                              </p>
+                              <p className="mt-0.5">
+                                Gunakan tombol &quot;Tab Baru&quot; di atas
+                                untuk membuka tautan Tidal secara manual. Polling
+                                tetap berjalan.
+                              </p>
+                            </div>
+                          </div>
+                        )}
+
+                        {!popupBlocked && popupClosedEarly && (
+                          <div
+                            role="alert"
+                            className="flex items-start gap-2 rounded-md border border-warning bg-warning-container p-3 text-body-sm text-on-warning-container"
+                          >
+                            <IconAlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                            <div>
+                              <p className="font-medium">
+                                Popup ditutup sebelum otorisasi selesai.
+                              </p>
+                              <p className="mt-0.5">
+                                Klik &quot;Buka Ulang Popup&quot; jika Anda
+                                belum menyelesaikan login di Tidal, atau klik
+                                &quot;Batalkan&quot;.
+                              </p>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Error Banner */}
+                    {flowError && (
+                      <div
+                        role="alert"
+                        className="flex items-start gap-2 rounded-md border border-error bg-error-container px-4 py-3 text-body-sm text-on-error-container"
+                      >
+                        <IconAlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                        <span>{flowError}</span>
+                      </div>
+                    )}
+
+                    {/* Success Card with Vercel Status */}
+                    {flowState === "success" && flowSuccessData && (
+                      <div
+                        role="status"
+                        className="flex flex-col gap-3 rounded-md border border-success bg-success-container p-4 text-body-sm text-on-success-container"
+                      >
+                        <div className="flex items-start gap-2.5">
+                          <IconCheck className="mt-0.5 h-4 w-4 shrink-0" />
+                          <div className="flex flex-col gap-1.5">
+                            <p className="font-title text-title-md">
+                              Akun Tidal Berhasil Ditambahkan
+                            </p>
+                            {flowSuccessData.accountSummary && (
+                              <div className="flex flex-wrap items-center gap-2 font-mono text-mono-sm">
+                                <span className="rounded-sm border border-current/25 px-2 py-0.5">
+                                  ID: {flowSuccessData.accountSummary.id}
+                                </span>
+                                <span className="rounded-sm border border-current/25 px-2 py-0.5">
+                                  Negara:{" "}
+                                  {flowSuccessData.accountSummary.countryCode}
+                                </span>
+                                {flowSuccessData.accountSummary.username && (
+                                  <span className="inline-flex items-center gap-1 rounded-sm border border-current/25 px-2 py-0.5">
+                                    <IconUser className="h-3.5 w-3.5" />
+                                    {flowSuccessData.accountSummary.username}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {flowSuccessData.savedToVercel ? (
+                          <div className="rounded-md border border-current/25 p-3">
+                            <div className="flex items-center gap-2">
+                              <IconCheck className="h-4 w-4 shrink-0" />
+                              <span className="font-medium">
+                                Tersimpan ke Vercel Environment (Total:{" "}
+                                {flowSuccessData.totalAccounts ?? "-"} akun)
+                                &amp; Redeploy Dipicu!
+                              </span>
+                            </div>
+                            <p className="mt-1 text-body-sm opacity-90">
+                              Perubahan akan segera aktif dalam 1-2 menit
+                              setelah build selesai.
+                            </p>
+                          </div>
+                        ) : (
+                          <div className="flex flex-col gap-2 rounded-md border border-warning bg-warning-container p-3 text-on-warning-container">
+                            <div className="flex items-start gap-2">
+                              <IconAlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                              <div>
+                                <p className="font-medium">
+                                  Akun diterima, namun auto-save Vercel tidak
+                                  berjalan.
+                                </p>
+                                <p className="mt-0.5 text-body-sm">
+                                  {flowSuccessData.saveError ||
+                                    "VERCEL_TOKEN atau VERCEL_PROJECT_ID belum dikonfigurasi di server."}
+                                </p>
+                              </div>
+                            </div>
+
+                            {flowSuccessData.mergedAccountsJson && (
+                              <div className="flex flex-col gap-2 pt-2 border-t border-outline-variant/40">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="font-mono text-mono-sm font-medium">
+                                    Salin nilai TIDAL_ACCOUNTS JSON untuk
+                                    Vercel:
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleCopyFallbackJson(
+                                        flowSuccessData.mergedAccountsJson
+                                      )
+                                    }
+                                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-sm border border-current px-2.5 py-1 font-label text-label-sm"
+                                  >
+                                    {fallbackCopied ? (
+                                      <>
+                                        <IconCheck className="h-3.5 w-3.5" />
+                                        <span>Tersalin</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <IconCopy className="h-3.5 w-3.5" />
+                                        <span>Salin JSON</span>
+                                      </>
+                                    )}
+                                  </button>
+                                </div>
+                                <pre className="max-h-36 overflow-auto rounded-md border border-outline-variant bg-surface-container-lowest p-3 font-mono text-mono-sm text-on-surface">
+                                  {flowSuccessData.mergedAccountsJson}
+                                </pre>
+                              </div>
+                            )}
                           </div>
                         )}
                       </div>
                     )}
                   </div>
+                ) : (
+                  <form
+                    role="tabpanel"
+                    id="panel-add-manual"
+                    aria-labelledby="tab-add-manual"
+                    tabIndex={0}
+                    onSubmit={handleAddManualAccount}
+                    className="grid gap-4 sm:grid-cols-2"
+                  >
+                    <div className="sm:col-span-2">
+                      <label
+                        htmlFor="manual-refresh-token"
+                        className="block font-label text-label-lg text-on-surface"
+                      >
+                        OAuth Refresh Token
+                      </label>
+                      <input
+                        id="manual-refresh-token"
+                        type="password"
+                        value={manualRefreshToken}
+                        onChange={(e) => setManualRefreshToken(e.target.value)}
+                        placeholder="Tempel refresh_token Tidal di sini..."
+                        className="mt-1.5 min-h-[44px] w-full rounded-md bg-surface-container-lowest border border-outline-variant px-4 py-2 font-mono text-mono-md text-on-surface placeholder:text-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors duration-state-change ease-state-change"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="manual-client-id"
+                        className="block font-label text-label-lg text-on-surface"
+                      >
+                        Client ID
+                      </label>
+                      <input
+                        id="manual-client-id"
+                        type="text"
+                        value={manualClientId}
+                        onChange={(e) => setManualClientId(e.target.value)}
+                        placeholder="Client ID OAuth Tidal"
+                        className="mt-1.5 min-h-[44px] w-full rounded-md bg-surface-container-lowest border border-outline-variant px-4 py-2 font-mono text-mono-md text-on-surface placeholder:text-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors duration-state-change ease-state-change"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="manual-client-secret"
+                        className="block font-label text-label-lg text-on-surface"
+                      >
+                        Client Secret
+                      </label>
+                      <input
+                        id="manual-client-secret"
+                        type="password"
+                        value={manualClientSecret}
+                        onChange={(e) => setManualClientSecret(e.target.value)}
+                        placeholder="Client Secret OAuth Tidal"
+                        className="mt-1.5 min-h-[44px] w-full rounded-md bg-surface-container-lowest border border-outline-variant px-4 py-2 font-mono text-mono-md text-on-surface placeholder:text-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors duration-state-change ease-state-change"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="manual-id"
+                        className="block font-label text-label-lg text-on-surface"
+                      >
+                        Label / ID Akun (opsional)
+                      </label>
+                      <input
+                        id="manual-id"
+                        type="text"
+                        value={manualId}
+                        onChange={(e) => setManualId(e.target.value)}
+                        placeholder="akun-cadangan-1"
+                        className="mt-1.5 min-h-[44px] w-full rounded-md bg-surface-container-lowest border border-outline-variant px-4 py-2 font-mono text-mono-md text-on-surface placeholder:text-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors duration-state-change ease-state-change"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="manual-country"
+                        className="block font-label text-label-lg text-on-surface"
+                      >
+                        Country Code
+                      </label>
+                      <input
+                        id="manual-country"
+                        type="text"
+                        maxLength={2}
+                        value={manualCountryCode}
+                        onChange={(e) =>
+                          setManualCountryCode(e.target.value.toUpperCase())
+                        }
+                        placeholder="US"
+                        className="mt-1.5 min-h-[44px] w-full rounded-md bg-surface-container-lowest border border-outline-variant px-4 py-2 font-mono text-mono-md uppercase text-on-surface placeholder:text-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors duration-state-change ease-state-change"
+                      />
+                    </div>
+
+                    {manualError && (
+                      <div
+                        role="alert"
+                        className="flex items-start gap-2 rounded-md border border-error bg-error-container px-4 py-3 text-body-sm text-on-error-container sm:col-span-2"
+                      >
+                        <IconAlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                        <span>{manualError}</span>
+                      </div>
+                    )}
+
+                    <div className="sm:col-span-2">
+                      <button
+                        type="submit"
+                        className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md bg-primary text-on-primary hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary px-5 py-2.5 font-label text-label-lg transition-colors duration-state-change ease-state-change"
+                      >
+                        <IconPlus className="h-4 w-4 shrink-0" />
+                        <span>Tambahkan ke Pool</span>
+                      </button>
+                    </div>
+                  </form>
                 )}
               </div>
-            ) : (
-              <form
-                onSubmit={handleAddManualAccount}
-                className="grid gap-3 sm:grid-cols-2"
-              >
-                <div>
-                  <label
-                    htmlFor="manual-id"
-                    className="block text-xs font-medium text-[var(--text-secondary)]"
-                  >
-                    Label / ID Akun (opsional)
-                  </label>
-                  <input
-                    id="manual-id"
-                    type="text"
-                    value={manualId}
-                    onChange={(e) => setManualId(e.target.value)}
-                    placeholder="akun-cadangan-1"
-                    className="mt-1 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 font-mono text-xs text-[var(--text-primary)] focus:border-[var(--accent-solid)] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="manual-country"
-                    className="block text-xs font-medium text-[var(--text-secondary)]"
-                  >
-                    Country Code
-                  </label>
-                  <input
-                    id="manual-country"
-                    type="text"
-                    maxLength={2}
-                    value={manualCountryCode}
-                    onChange={(e) =>
-                      setManualCountryCode(e.target.value.toUpperCase())
-                    }
-                    placeholder="US"
-                    className="mt-1 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 font-mono text-xs uppercase text-[var(--text-primary)] focus:border-[var(--accent-solid)] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="manual-client-id"
-                    className="block text-xs font-medium text-[var(--text-secondary)]"
-                  >
-                    Client ID
-                  </label>
-                  <input
-                    id="manual-client-id"
-                    type="text"
-                    value={manualClientId}
-                    onChange={(e) => setManualClientId(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 font-mono text-xs text-[var(--text-primary)] focus:border-[var(--accent-solid)] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="manual-client-secret"
-                    className="block text-xs font-medium text-[var(--text-secondary)]"
-                  >
-                    Client Secret
-                  </label>
-                  <input
-                    id="manual-client-secret"
-                    type="password"
-                    value={manualClientSecret}
-                    onChange={(e) => setManualClientSecret(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 font-mono text-xs text-[var(--text-primary)] focus:border-[var(--accent-solid)] focus:outline-none"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label
-                    htmlFor="manual-refresh-token"
-                    className="block text-xs font-medium text-[var(--text-secondary)]"
-                  >
-                    Refresh Token
-                  </label>
-                  <input
-                    id="manual-refresh-token"
-                    type="password"
-                    value={manualRefreshToken}
-                    onChange={(e) => setManualRefreshToken(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 font-mono text-xs text-[var(--text-primary)] focus:border-[var(--accent-solid)] focus:outline-none"
-                  />
-                </div>
-
-                {manualError && (
-                  <div className="flex items-start gap-2 rounded-lg border border-[var(--status-err-border)] bg-[var(--status-err-bg)] px-3 py-2 text-xs text-[var(--status-err-text)] sm:col-span-2">
-                    <IconAlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                    <span>{manualError}</span>
-                  </div>
-                )}
-
-                <div className="sm:col-span-2">
-                  <button
-                    type="submit"
-                    className="inline-flex min-h-[40px] items-center gap-2 rounded-lg btn-gradient px-4 py-2 text-xs font-medium"
-                  >
-                    <IconPlus className="h-3.5 w-3.5" />
-                    <span>Tambahkan ke Sesi</span>
-                  </button>
-                </div>
-              </form>
             )}
-          </div>
-        )}
-      </section>
-      </div>
+          </section>
+        </div>
 
-      {/* Tab 2: Authenticated Catalog Search, Player & Direct Download */}
-      <div
-        id="admin-panel-catalog"
-        role="tabpanel"
-        aria-labelledby="admin-tab-catalog"
-        hidden={activeWorkspaceTab !== "catalog"}
-      >
-        <CatalogBrowser
-          adminPassword={adminPassword}
-          streamBaseUrl={manifestInfo?.streamBaseUrl ?? null}
-          activeTrackId={playback?.track.id ?? null}
-          onPlayStream={setPlayback}
-        />
+        {/* Tab 2: Authenticated Catalog Search, Player & Direct Download */}
+        <div
+          id="admin-panel-catalog"
+          role="tabpanel"
+          aria-labelledby="admin-tab-catalog"
+          tabIndex={0}
+          hidden={activeWorkspaceTab !== "catalog"}
+        >
+          <CatalogBrowser
+            adminPassword={adminPassword}
+            streamBaseUrl={manifestInfo?.streamBaseUrl ?? null}
+            activeTrackId={playback?.track.id ?? null}
+            onPlayStream={setPlayback}
+          />
+        </div>
       </div>
 
       <AudioPlayerBar

@@ -7,7 +7,7 @@ import {
   formatQualityTier,
   getAccountStatusMeta,
 } from "./health-utils";
-import { IconActivity, IconGlobe, IconRefresh, IconShield } from "./icons";
+import { IconActivity, IconAdmin, IconRefresh } from "./icons";
 import type { PublicStatusResponse } from "./types";
 
 interface AccountPoolHealthProps {
@@ -28,31 +28,34 @@ export function AccountPoolHealth({
   const accounts = data?.accounts ?? [];
   const checkedAtLabel = formatCheckedAt(data?.system.checkedAt);
   const activeSlotIndex = data?.pipeline.activeSlotIndex ?? null;
+  const healthyCount = data?.summary.healthyCount ?? 0;
+  const totalAccounts = data?.summary.totalAccounts ?? 0;
 
   return (
     <section
-      aria-labelledby="account-pool-health-heading"
-      className="card p-5 sm:p-6"
+      aria-labelledby="pool-heading"
+      className="flex flex-col gap-gutter-lg p-gutter-lg rounded-lg bg-surface-container-low border border-outline-variant"
     >
-      <div className="flex flex-col gap-3 border-b border-[var(--border-hairline)] pb-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="flex flex-wrap items-center gap-2.5">
+      <header className="flex flex-wrap items-center justify-between gap-gutter-md">
+        <div className="flex flex-col gap-gutter-xs">
+          <div className="flex flex-wrap items-center gap-gutter-sm">
             <h2
-              id="account-pool-health-heading"
-              className="text-base font-semibold tracking-tight text-[var(--text-primary)]"
+              id="pool-heading"
+              className="font-headline text-headline-md text-on-surface"
             >
               Account Pool Health
             </h2>
-            {data && (
-              <span className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-0.5 font-mono text-xs tabular-nums text-[var(--text-secondary)]">
-                {data.summary.healthyCount} / {data.summary.totalAccounts} Aktif
-              </span>
-            )}
+            <span
+              role="status"
+              className="inline-flex items-center justify-center px-gutter-sm py-gutter-xs rounded-full bg-secondary-container text-on-secondary-container font-label text-label-sm tabular-nums"
+            >
+              {data ? `${healthyCount} / ${totalAccounts} Aktif` : "--"}
+            </span>
           </div>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            Sanitized slot telemetry (60s edge cache, zero credentials exposed).
-            Last checked:{" "}
-            <span className="font-mono text-[var(--text-primary)]">
+          <p className="font-body text-body-sm text-on-surface-variant tabular-nums">
+            Telemetri slot tersanitasi (60s edge cache, tanpa kredensial).
+            Terakhir diperiksa:{" "}
+            <span className="font-mono text-on-surface font-medium">
               {checkedAtLabel}
             </span>
           </p>
@@ -63,174 +66,135 @@ export function AccountPoolHealth({
           onClick={onRefresh}
           disabled={loading}
           aria-label="Refresh public pool health"
-          className="btn-admin-glow inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--accent-solid)] disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex min-h-[44px] sm:min-h-[38px] items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md bg-surface-container border border-outline-variant text-on-surface hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change disabled:cursor-not-allowed disabled:opacity-60 font-label text-label-lg"
         >
           <IconRefresh
-            className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+            className={`h-4 w-4 text-primary ${loading ? "animate-spin" : ""}`}
           />
-          <span>{loading ? "Checking..." : "Refresh Pool"}</span>
+          <span>{loading ? "Memeriksa..." : "Refresh Pool"}</span>
         </button>
-      </div>
+      </header>
 
       {loading && !data ? (
-        <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md items-stretch">
           {[1, 2].map((item) => (
             <div
               key={item}
-              className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-4"
+              className="flex flex-col gap-gutter-md p-gutter-lg rounded-md bg-surface-container border border-outline-variant"
             >
-              <div className="flex items-center justify-between">
-                <div className="h-4 w-24 animate-pulse rounded bg-[var(--bg-surface-hover)]" />
-                <div className="h-5 w-16 animate-pulse rounded-full bg-[var(--bg-surface-hover)]" />
+              <div className="flex items-center justify-between gap-gutter-sm">
+                <div className="h-5 w-24 animate-pulse rounded bg-surface-container-high" />
+                <div className="h-6 w-16 animate-pulse rounded-full bg-surface-container-high" />
               </div>
-              <div className="mt-4 grid grid-cols-3 gap-2">
-                <div className="h-12 animate-pulse rounded-lg bg-[var(--bg-surface-hover)]" />
-                <div className="h-12 animate-pulse rounded-lg bg-[var(--bg-surface-hover)]" />
-                <div className="h-12 animate-pulse rounded-lg bg-[var(--bg-surface-hover)]" />
+              <div className="grid grid-cols-3 gap-gutter-md pt-gutter-sm border-t border-outline-variant">
+                <div className="h-10 animate-pulse rounded bg-surface-container-high" />
+                <div className="h-10 animate-pulse rounded bg-surface-container-high" />
+                <div className="h-10 animate-pulse rounded bg-surface-container-high" />
               </div>
             </div>
           ))}
         </div>
       ) : accounts.length === 0 ? (
-        <div className="mt-5 flex flex-col items-center justify-between gap-4 rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-subtle)] px-5 py-8 text-center sm:flex-row sm:text-left">
-          <div className="flex items-start gap-3">
-            <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-muted)]">
-              <IconActivity className="h-4 w-4" />
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-gutter-md rounded-md border border-dashed border-outline-variant bg-surface-container p-gutter-lg text-center sm:text-left">
+          <div className="flex items-start gap-gutter-md">
+            <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-outline-variant bg-surface-container-low text-outline">
+              <IconActivity className="h-5 w-5" />
             </span>
-            <div>
-              <p className="text-sm font-medium text-[var(--text-primary)]">
-                No Tidal accounts configured in pool
+            <div className="flex flex-col gap-gutter-xs">
+              <p className="font-title text-title-md text-on-surface">
+                Belum ada akun Tidal terkonfigurasi di pool
               </p>
-              <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                System status is currently Offline. Configure one or more Tidal
-                accounts in the Admin panel to activate round-robin routing.
+              <p className="font-body text-body-sm text-on-surface-variant">
+                Status sistem saat ini Offline. Tambahkan satu atau lebih akun
+                Tidal di Workspace Admin untuk mengaktifkan routing round-robin.
               </p>
             </div>
           </div>
 
           <Link
             href="/admin"
-            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--accent-primary)] px-4 py-2 text-xs font-medium text-[var(--accent-primary-fg)] transition-opacity hover:opacity-90"
+            className="inline-flex min-h-[44px] sm:min-h-[38px] shrink-0 items-center justify-center gap-gutter-sm rounded-md bg-primary px-gutter-md py-gutter-sm font-label text-label-lg text-on-primary hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-opacity duration-state-change ease-state-change"
           >
-            <IconShield className="h-3.5 w-3.5" />
-            <span>Admin Login</span>
+            <IconAdmin className="h-4 w-4" />
+            <span>Buka Admin</span>
           </Link>
         </div>
       ) : (
-        <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md items-stretch">
           {accounts.map((account, idx) => {
             const meta = getAccountStatusMeta(account.status);
             const isSelected = selectedSlot === account.slot;
             const isPrimary = idx === activeSlotIndex;
-            const latencyPct =
-              account.latencyMs && account.latencyMs > 0
-                ? Math.min(100, Math.round((account.latencyMs / 1000) * 100))
-                : 0;
-            const dotGlow = meta.isActive
-              ? "status-dot status-dot-ok"
-              : meta.isWarning
-                ? "status-dot status-dot-warn"
-                : "status-dot status-dot-err";
 
             return (
-              <div
+              <button
                 key={account.slot}
-                onClick={() =>
-                  onSelectSlot(isSelected ? null : account.slot)
-                }
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    onSelectSlot(isSelected ? null : account.slot);
-                  }
-                }}
+                type="button"
+                onClick={() => onSelectSlot(isSelected ? null : account.slot)}
                 aria-pressed={isSelected}
-                className={`cursor-pointer rounded-xl border p-4 transition-all ${
+                className={`text-left h-full flex flex-col justify-between gap-gutter-md p-gutter-lg rounded-md border transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                   isSelected
-                    ? "gradient-border-tidal bg-[var(--bg-surface)]"
-                    : "border-[var(--border-hairline)] bg-[var(--bg-subtle)]/75 hover:border-[var(--border-strong)]"
+                    ? "bg-surface-container-high border-primary ring-1 ring-primary/40"
+                    : "bg-surface-container border-outline-variant hover:bg-surface-container-high"
                 }`}
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-sm font-semibold text-[var(--text-primary)]">
+                <header className="flex w-full items-center justify-between gap-gutter-sm">
+                  <div className="flex flex-wrap items-center gap-gutter-sm">
+                    <h3 className="font-title text-title-md text-on-surface">
                       {account.slot}
-                    </span>
-                    <span className="inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-page)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
-                      <IconGlobe className="h-3 w-3 text-[var(--text-muted)]" />
+                    </h3>
+                    <span className="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-md bg-surface-container-high text-on-surface-variant">
                       {account.countryCode}
                     </span>
                     {isPrimary && (
-                      <span className="rounded-md border border-[var(--status-ok-border)] bg-[var(--status-ok-bg)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--status-ok-text)]">
+                      <span className="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-md bg-secondary-container text-on-secondary-container">
                         Active Slot
                       </span>
                     )}
                   </div>
-
                   <span
-                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium ${meta.badgeClass} ${
-                      meta.isActive
-                        ? "status-pill-gradient-ok"
-                        : meta.isWarning
-                          ? "status-pill-gradient-warn"
-                          : "status-pill-gradient-err"
-                    }`}
+                    role="status"
+                    className={`inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full shrink-0 font-label text-label-sm ${meta.badgeClass}`}
                   >
                     <span
-                      className={`h-1.5 w-1.5 rounded-full ${meta.dotClass} ${dotGlow}`}
+                      className={`w-2 h-2 rounded-full ${meta.dotClass}`}
                       aria-hidden="true"
                     />
-                    {meta.label}
+                    <span>{meta.label}</span>
                   </span>
-                </div>
+                </header>
 
-                <dl className="mt-3.5 grid grid-cols-3 gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)]/70 p-2.5">
-                  <div>
-                    <dt className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+                <dl className="grid grid-cols-3 gap-gutter-md pt-gutter-sm border-t border-outline-variant w-full">
+                  <div className="flex flex-col gap-gutter-xs min-w-0">
+                    <dt className="font-label text-label-sm uppercase text-outline">
                       Quality Tier
                     </dt>
-                    <dd className="mt-0.5 truncate font-mono text-xs font-medium text-[var(--text-primary)]">
+                    <dd className="font-body text-body-sm text-on-surface font-medium truncate">
                       {formatQualityTier(account.tier)}
                     </dd>
                   </div>
-                  <div>
-                    <dt className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+                  <div className="flex flex-col gap-gutter-xs">
+                    <dt className="font-label text-label-sm uppercase text-outline">
                       Latency
                     </dt>
-                    <dd className="mt-0.5 font-mono text-xs font-medium tabular-nums text-[var(--text-primary)]">
+                    <dd className="font-mono text-mono-md text-on-surface tabular-nums">
                       {formatLatency(account.latencyMs)}
                     </dd>
                   </div>
-                  <div>
-                    <dt className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+                  <div className="flex flex-col gap-gutter-xs">
+                    <dt className="font-label text-label-sm uppercase text-outline">
                       Checked At
                     </dt>
-                    <dd className="mt-0.5 font-mono text-xs font-medium tabular-nums text-[var(--text-secondary)]">
+                    <dd className="font-mono text-mono-sm text-on-surface-variant tabular-nums">
                       {checkedAtLabel}
                     </dd>
                   </div>
                 </dl>
 
-                <p className="mt-2.5 truncate font-mono text-[11px] text-[var(--text-muted)]">
+                <p className="font-mono text-mono-sm text-outline truncate w-full">
                   {account.detail}
                 </p>
-
-                <div
-                  className="latency-bar mt-3"
-                  role="img"
-                  aria-label={`Latensi ${account.slot}: ${formatLatency(account.latencyMs)}`}
-                >
-                  <div
-                    className="latency-bar-fill"
-                    style={{
-                      width: `${latencyPct}%`,
-                      background: "var(--grad-tidal)",
-                    }}
-                  />
-                </div>
-              </div>
+              </button>
             );
           })}
         </div>

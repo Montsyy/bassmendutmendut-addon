@@ -130,12 +130,11 @@ export function AudioPlayerBar({
   return (
     <aside
       aria-label="Audio player"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border-strong)] bg-[var(--bg-surface)]/95 shadow-lg backdrop-blur"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-outline-variant bg-surface-container-lowest/95 shadow-lg backdrop-blur"
     >
       <div
         aria-hidden="true"
-        className="lane-accent-bar absolute inset-x-0 top-0"
-        style={{ background: "var(--grad-brand)" }}
+        className="h-1 w-full bg-gradient-to-r from-primary-container via-primary to-success"
       />
       <audio
         ref={audioRef}
@@ -159,10 +158,13 @@ export function AudioPlayerBar({
         }}
       />
 
-      <div className="mx-auto max-w-5xl px-4 py-3 sm:px-6">
+      <div className="mx-auto max-w-[1200px] px-4 py-3 sm:px-6">
         {(playerError || fallbackNotice) && (
-          <div className="mb-2 flex items-center gap-2 rounded-md border border-[var(--status-warn-border)] bg-[var(--status-warn-bg)] px-3 py-1.5 text-xs text-[var(--status-warn-text)]">
-            <IconAlertCircle className="h-3.5 w-3.5 shrink-0" />
+          <div
+            role="status"
+            className="mb-2 flex items-center gap-2 rounded-md border border-warning bg-warning-container px-3 py-1.5 text-body-sm text-on-warning-container"
+          >
+            <IconAlertCircle className="h-4 w-4 shrink-0" />
             <span className="min-w-0 truncate">
               {playerError || fallbackNotice}
             </span>
@@ -171,7 +173,7 @@ export function AudioPlayerBar({
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="h-12 w-12 shrink-0 overflow-hidden rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)]">
+            <div className="h-12 w-12 shrink-0 overflow-hidden rounded-md border border-outline-variant bg-surface-container">
               {coverUrl ? (
                 <Image
                   src={coverUrl}
@@ -182,20 +184,20 @@ export function AudioPlayerBar({
                   className="h-12 w-12 object-cover"
                 />
               ) : (
-                <div className="flex h-12 w-12 items-center justify-center text-[var(--text-muted)]">
+                <div className="flex h-12 w-12 items-center justify-center text-outline">
                   <IconDisc className="h-5 w-5" />
                 </div>
               )}
             </div>
 
             <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-semibold text-[var(--text-primary)]">
+              <div className="truncate font-title text-title-md text-on-surface">
                 {track.title}
               </div>
-              <div className="truncate text-xs text-[var(--text-secondary)]">
+              <div className="truncate font-body text-body-sm text-on-surface-variant">
                 {track.artist}
               </div>
-              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-[var(--text-muted)]">
+              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono text-mono-sm text-outline">
                 <span>{stream.quality}</span>
                 <span aria-hidden="true">/</span>
                 <span>
@@ -210,7 +212,7 @@ export function AudioPlayerBar({
               type="button"
               onClick={togglePlay}
               aria-label={isPlaying ? "Pause" : "Play"}
-              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full btn-gradient"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change"
             >
               {isPlaying ? (
                 <IconPause className="h-4 w-4" />
@@ -219,7 +221,7 @@ export function AudioPlayerBar({
               )}
             </button>
 
-            <span className="w-10 shrink-0 text-right font-mono text-xs tabular-nums text-[var(--text-secondary)]">
+            <span className="w-10 shrink-0 text-right font-mono text-mono-sm tabular-nums text-on-surface-variant">
               {formatDuration(currentTime)}
             </span>
 
@@ -235,7 +237,7 @@ export function AudioPlayerBar({
               className="player-seek h-11 w-full cursor-pointer"
             />
 
-            <span className="w-10 shrink-0 font-mono text-xs tabular-nums text-[var(--text-secondary)]">
+            <span className="w-10 shrink-0 font-mono text-mono-sm tabular-nums text-on-surface-variant">
               {formatDuration(duration)}
             </span>
           </div>
@@ -245,17 +247,17 @@ export function AudioPlayerBar({
               href={stream.url}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] px-3 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md bg-surface-container border border-outline-variant px-3.5 py-2 font-label text-label-lg text-on-surface transition-colors duration-state-change ease-state-change hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               <span>Stream URL</span>
-              <IconExternalLink className="h-3.5 w-3.5" />
+              <IconExternalLink className="h-4 w-4 text-primary shrink-0" />
             </a>
 
             <button
               type="button"
               onClick={onClose}
               aria-label="Close audio player"
-              className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--border-hairline)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-md bg-surface-container border border-outline-variant text-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               <IconClose className="h-4 w-4" />
             </button>
