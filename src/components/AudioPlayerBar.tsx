@@ -11,17 +11,24 @@ import {
   IconPause,
   IconPlay,
 } from "./icons";
-import type { AddonStream, NormalizedTrack } from "./types";
+import type { AddonStream, CatalogSource, NormalizedTrack } from "./types";
 
 export interface ActivePlayback {
   track: NormalizedTrack;
   stream: AddonStream;
+  source?: CatalogSource;
+  fallbackStage?: "none" | "lossless" | "high";
   fallbackNotice?: string | null;
 }
 
 interface AudioPlayerBarProps {
   playback: ActivePlayback | null;
-  onFallbackToLossless: (track: NormalizedTrack, reason: string) => void;
+  adminPassword?: string;
+  onFallbackToLossless: (
+    track: NormalizedTrack,
+    reason: string,
+    failedPlayback?: ActivePlayback
+  ) => void;
   onClose: () => void;
 }
 
@@ -34,11 +41,19 @@ function formatDuration(seconds: number): string {
 
 export function AudioPlayerBar({
   playback,
+  adminPassword,
   onFallbackToLossless,
   onClose,
 }: AudioPlayerBarProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const dashControllerRef = useRef<DashPlaybackController | null>(null);
+  const cleaningUpRef = useRef(false);
+  const onFallbackRef = useRef(onFallbackToLossless);
+
+  useEffect(() => {
+    onFallbackRef.current = onFallbackToLossless;
+  }, [onFallbackToLossless]);
+
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -49,6 +64,7 @@ export function AudioPlayerBar({
     if (!audio || !playback) return;
 
     let cancelled = false;
+    cleaningUpRef.current = false;
     setPlayerError(null);
     setCurrentTime(0);
     setDuration(playback.track.duration ?? 0);
@@ -63,9 +79,10 @@ export function AudioPlayerBar({
         const controller = await attachDashStream({
           audio,
           mpdUrl: playback.stream.url,
+          adminPassword,
           onUnsupportedOrError: (reason) => {
             if (!cancelled) {
-              onFallbackToLossless(playback.track, reason);
+              onFallbackRef.current(playback.track, reason, playback);
             }
           },
         });
@@ -92,6 +109,7 @@ export function AudioPlayerBar({
 
     return () => {
       cancelled = true;
+      cleaningUpRef.current = true;
       if (dashControllerRef.current) {
         dashControllerRef.current.cleanup();
         dashControllerRef.current = null;
@@ -100,7 +118,7 @@ export function AudioPlayerBar({
       audio.removeAttribute("src");
       audio.load();
     };
-  }, [playback, onFallbackToLossless]);
+  }, [playback, adminPassword]);
 
   if (!playback) return null;
 
@@ -149,10 +167,31 @@ export function AudioPlayerBar({
             setDuration(d);
           }
         }}
-        onError={() => {
+        onError={(e) => {
+          if (cleaningUpRef.current || !e.currentTarget.getAttribute("src")) {
+            return;
+          }
           if (stream.manifest === "none") {
+            if (
+              (playback.source ?? "tidal") === "tidal" &&
+              (playback.fallbackStage ?? "none") !== "high" &&
+              stream.codec === "flac"
+            ) {
+              onFallbackRef.current(
+                track,
+                "Browser could not decode direct FLAC stream.",
+                playback
+              );
+              return;
+            }
             setPlayerError(
               "Browser failed to decode this direct CDN stream. Try opening the direct URL or switching quality to HIGH."
+            );
+          } else if ((playback.fallbackStage ?? "none") !== "high") {
+            onFallbackRef.current(
+              track,
+              "Browser could not play DASH audio stream.",
+              playback
             );
           }
         }}
@@ -201,7 +240,11 @@ export function AudioPlayerBar({
                 <span>{stream.quality}</span>
                 <span aria-hidden="true">/</span>
                 <span>
-                  {stream.manifest === "dash" ? "DASH CDN" : "Direct CDN"}
+                  {stream.manifest === "dash"
+                    ? stream.codec === "flac"
+                      ? "DASH FLAC"
+                      : "DASH CDN"
+                    : "Direct CDN"}
                 </span>
               </div>
             </div>

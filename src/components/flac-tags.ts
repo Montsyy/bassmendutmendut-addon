@@ -301,7 +301,23 @@ export async function downloadTrackDirect(
       : undefined,
   });
 
-  const cdnRes = await fetch(meta.directUrl);
+  let cdnRes: Response;
+  try {
+    cdnRes = await fetch(meta.directUrl);
+  } catch (err) {
+    // Tidal CDN may block browser fetch() via CORS; fall back to direct browser download.
+    if (err instanceof TypeError) {
+      onProgress?.({ phase: "saving", percent: 100 });
+      triggerBrowserSave(meta.directUrl, meta.filename);
+      return {
+        filename: meta.filename,
+        usedFallbackQuality,
+        tagged: false,
+        directFallbackRedirect: true,
+      };
+    }
+    throw err;
+  }
   if (!cdnRes.ok) {
     throw new Error(`CDN responded with ${cdnRes.status}`);
   }

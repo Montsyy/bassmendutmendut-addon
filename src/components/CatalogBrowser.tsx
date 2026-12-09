@@ -205,6 +205,8 @@ export function CatalogBrowser({
         onPlayStream({
           track,
           stream: data,
+          source: resultsSource,
+          fallbackStage: "none",
           fallbackNotice: null,
         });
       } catch (err) {

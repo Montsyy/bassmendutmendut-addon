@@ -45,6 +45,45 @@ function resolveTemplateUrl(
   return replaced;
 }
 
+export function normalizeDashMimeCodec(mimeType: string, codecs: string): string {
+  const cleanMime = (mimeType || "audio/mp4").trim().toLowerCase();
+  const normalizedCodecs = (codecs || "flac")
+    .split(",")
+    .map((part) => {
+      const trimmed = part.trim();
+      return trimmed.toLowerCase() === "flac" ? "flac" : trimmed;
+    })
+    .filter(Boolean)
+    .join(",");
+
+  return `${cleanMime}; codecs="${normalizedCodecs || "flac"}"`;
+}
+
+export function computeSegmentRepeatCount(params: {
+  repeat: number;
+  durationSeconds: number | null;
+  timescale: number;
+  segDuration: number;
+  currentTime: number;
+}): number {
+  const { repeat, durationSeconds, timescale, segDuration, currentTime } = params;
+  if (repeat >= 0) {
+    return repeat + 1;
+  }
+  if (
+    durationSeconds !== null &&
+    Number.isFinite(durationSeconds) &&
+    durationSeconds > 0 &&
+    timescale > 0 &&
+    segDuration > 0
+  ) {
+    const totalTicks = Math.round(durationSeconds * timescale);
+    const remainingTicks = Math.max(segDuration, totalTicks - currentTime);
+    return Math.min(10_000, Math.max(1, Math.ceil(remainingTicks / segDuration)));
+  }
+  return 1;
+}
+
 export function parseDashMpd(xmlText: string): ParsedMpd | null {
   const parser = new DOMParser();
   const doc = parser.parseFromString(xmlText, "application/xml");
@@ -73,7 +112,7 @@ export function parseDashMpd(xmlText: string): ParsedMpd | null {
     representation.getAttribute("codecs") ||
     adaptationSet?.getAttribute("codecs") ||
     "flac";
-  const mimeCodec = `${mimeType}; codecs="${codecs}"`;
+  const mimeCodec = normalizeDashMimeCodec(mimeType, codecs);
 
   const baseEl =
     representation.querySelector("BaseURL") ??
@@ -124,7 +163,13 @@ export function parseDashMpd(xmlText: string): ParsedMpd | null {
       }
       const segDuration = dAttr ? Number.parseInt(dAttr, 10) : 0;
       const repeat = rAttr ? Number.parseInt(rAttr, 10) : 0;
-      const count = repeat >= 0 ? repeat + 1 : 1;
+      const count = computeSegmentRepeatCount({
+        repeat: Number.isFinite(repeat) ? repeat : 0,
+        durationSeconds,
+        timescale: Number.isFinite(timescale) && timescale > 0 ? timescale : 1,
+        segDuration: Number.isFinite(segDuration) ? segDuration : 0,
+        currentTime,
+      });
 
       for (let i = 0; i < count; i++) {
         segmentUrls.push(
@@ -171,9 +216,10 @@ export function parseDashMpd(xmlText: string): ParsedMpd | null {
 export async function attachDashStream(options: {
   audio: HTMLAudioElement;
   mpdUrl: string;
+  adminPassword?: string;
   onUnsupportedOrError: (reason: string) => void;
 }): Promise<DashPlaybackController | null> {
-  const { audio, mpdUrl, onUnsupportedOrError } = options;
+  const { audio, mpdUrl, adminPassword, onUnsupportedOrError } = options;
   const abortController = new AbortController();
 
   if (typeof window === "undefined" || typeof MediaSource === "undefined") {
@@ -183,6 +229,59 @@ export async function attachDashStream(options: {
 
   let objectUrl: string | null = null;
   let disposed = false;
+  let useAdminProxy = false;
+
+  const fetchViaAdminProxy = async (
+    segmentUrl: string,
+    label: string
+  ): Promise<ArrayBuffer> => {
+    const proxyUrl = `/api/admin/dash-segment?url=${encodeURIComponent(segmentUrl)}`;
+    const res = await fetch(proxyUrl, {
+      cache: "no-store",
+      headers: {
+        "x-admin-password": adminPassword ?? "",
+      },
+      signal: abortController.signal,
+    });
+    if (!res.ok) {
+      const errBody = (await res.json().catch(() => null)) as {
+        message?: string;
+      } | null;
+      throw new Error(
+        errBody?.message || `${label} relay HTTP ${res.status}`
+      );
+    }
+    return res.arrayBuffer();
+  };
+
+  const fetchSegmentBuffer = async (
+    segmentUrl: string,
+    label: string
+  ): Promise<ArrayBuffer> => {
+    if (useAdminProxy && adminPassword) {
+      return fetchViaAdminProxy(segmentUrl, label);
+    }
+
+    try {
+      const directRes = await fetch(segmentUrl, {
+        signal: abortController.signal,
+      });
+      if (!directRes.ok) {
+        throw new Error(`${label} HTTP ${directRes.status}`);
+      }
+      return await directRes.arrayBuffer();
+    } catch (err) {
+      if (abortController.signal.aborted || disposed) {
+        throw err;
+      }
+      // Browser CORS blocks throw TypeError ("Failed to fetch"); retry via authenticated admin relay.
+      if (adminPassword && err instanceof TypeError) {
+        useAdminProxy = true;
+        return fetchViaAdminProxy(segmentUrl, label);
+      }
+      throw err;
+    }
+  };
 
   const cleanup = () => {
     disposed = true;
@@ -250,13 +349,7 @@ export async function attachDashStream(options: {
 
           const sb = mediaSource.addSourceBuffer(parsed.mimeCodec);
 
-          const initRes = await fetch(parsed.initUrl, {
-            signal: abortController.signal,
-          });
-          if (!initRes.ok) {
-            throw new Error(`Init segment HTTP ${initRes.status}`);
-          }
-          const initBuf = await initRes.arrayBuffer();
+          const initBuf = await fetchSegmentBuffer(parsed.initUrl, "Init segment");
           if (disposed) return;
           sb.appendBuffer(initBuf);
           await waitForUpdateEnd(sb);
@@ -274,13 +367,10 @@ export async function attachDashStream(options: {
             }
 
             if (disposed) return;
-            const segRes = await fetch(parsed.segmentUrls[i], {
-              signal: abortController.signal,
-            });
-            if (!segRes.ok) {
-              throw new Error(`Segment ${i + 1} HTTP ${segRes.status}`);
-            }
-            const segBuf = await segRes.arrayBuffer();
+            const segBuf = await fetchSegmentBuffer(
+              parsed.segmentUrls[i],
+              `Segment ${i + 1}`
+            );
             if (disposed) return;
             sb.appendBuffer(segBuf);
             await waitForUpdateEnd(sb);

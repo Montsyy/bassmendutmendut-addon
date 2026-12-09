@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AudioPlayerBar, type ActivePlayback } from "./AudioPlayerBar";
 import { CatalogBrowser } from "./CatalogBrowser";
+import { encodeUnifiedTrackId } from "@/lib/unified-bitchord";
 import { ManifestStatusPanel } from "./ManifestStatusPanel";
 import {
   IconAlertCircle,
@@ -379,22 +380,58 @@ export function AdminPanel() {
     }
   }, []);
 
+  const handleClosePlayer = useCallback(() => {
+    setPlayback(null);
+  }, []);
+
   const handleFallbackToLossless = useCallback(
-    async (track: NormalizedTrack, reason: string) => {
+    async (
+      track: NormalizedTrack,
+      reason: string,
+      failedPlayback?: ActivePlayback
+    ) => {
       if (!manifestInfo?.streamBaseUrl) return;
-      try {
+      const source = failedPlayback?.source ?? "tidal";
+      if (source !== "tidal") return;
+
+      const stage = failedPlayback?.fallbackStage ?? "none";
+      if (stage === "high") return;
+
+      const unifiedId = encodeUnifiedTrackId(source, track.id);
+      const fetchTier = async (tier: "LOSSLESS" | "HIGH") => {
         const res = await fetch(
-          `${manifestInfo.streamBaseUrl}/${encodeURIComponent(track.id)}?quality=LOSSLESS&atmos=off`,
+          `${manifestInfo.streamBaseUrl}/${encodeURIComponent(unifiedId)}?quality=${tier}&atmos=off`,
           { cache: "no-store" }
         );
-        if (!res.ok) return;
+        if (!res.ok) return null;
         const stream = (await res.json()) as AddonStream;
-        if (!stream.url) return;
+        return stream.url ? stream : null;
+      };
+
+      try {
+        if (stage === "none") {
+          const losslessStream = await fetchTier("LOSSLESS");
+          if (losslessStream && losslessStream.manifest !== "dash") {
+            setPlayback({
+              track,
+              stream: losslessStream,
+              source,
+              fallbackStage: "lossless",
+              fallbackNotice: `${reason} Switched to ${losslessStream.quality} Direct CDN.`,
+            });
+            return;
+          }
+        }
+
+        const highStream = await fetchTier("HIGH");
+        if (!highStream) return;
 
         setPlayback({
           track,
-          stream,
-          fallbackNotice: `${reason} Playing 16-bit / 44.1 kHz Lossless CDN fallback.`,
+          stream: highStream,
+          source,
+          fallbackStage: "high",
+          fallbackNotice: `${reason} Switched to ${highStream.quality} Direct CDN fallback.`,
         });
       } catch {
         // Keep current playback state if fallback fails.
@@ -2154,10 +2191,9 @@ export function AdminPanel() {
 
       <AudioPlayerBar
         playback={playback}
-        onFallbackToLossless={(track, reason) => {
-          void handleFallbackToLossless(track, reason);
-        }}
-        onClose={() => setPlayback(null)}
+        adminPassword={adminPassword}
+        onFallbackToLossless={handleFallbackToLossless}
+        onClose={handleClosePlayer}
       />
     </div>
   );
