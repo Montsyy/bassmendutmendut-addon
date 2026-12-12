@@ -1,4 +1,4 @@
-# DESIGN.md: bassnyamendutmendut v5.7
+# DESIGN.md: bassnyamendutmendut v5.9
 
 ## Design Read
 Reading this as: multi-lane zero-proxy audio streaming and telemetry web app for audiophiles and self-hosted BitChord operators, in a Stitch v5.7 precision-instrument visual language, dial ENERGY 2 / RHYTHM 2 / MOTION 1.

@@ -25,7 +25,7 @@ const sourceCodePro = Source_Code_Pro({
 });
 
 export const metadata: Metadata = {
-  title: "bassnyamendutmendut v5.7 - Multi-Lane Web Player & Private BitChord Addon",
+  title: "bassnyamendutmendut v5.9 - Multi-Lane Web Player & Private BitChord Addon",
   description:
     "Public multi-lane direct CDN web music player (Tidal, NetEase Non-VIP, Internet Archive) with read-only health telemetry and private admin-only BitChord addon workspace.",
 };

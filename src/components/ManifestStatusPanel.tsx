@@ -46,13 +46,13 @@ interface ManifestStatusPanelProps {
 type CopyTarget = "manifest" | "base" | null;
 
 function formatVersionBadge(version?: string): string {
-  if (!version) return "v5.7";
+  if (!version) return "v5.9";
   const cleaned = version.trim().replace(/^v/i, "");
   const parts = cleaned.split(".");
   if (parts.length >= 2 && parts[0] && parts[1]) {
     return `v${parts[0]}.${parts[1]}`;
   }
-  return cleaned ? `v${cleaned}` : "v5.7";
+  return cleaned ? `v${cleaned}` : "v5.9";
 }
 
 export function ManifestStatusPanel({

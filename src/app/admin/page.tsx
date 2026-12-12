@@ -25,7 +25,7 @@ export default function AdminPage() {
               role="status"
               className="inline-flex items-center px-2 py-0.5 rounded-md bg-surface-container-high text-on-surface-variant border border-outline-variant font-label text-label-sm"
             >
-              v5.7
+              v5.9
             </span>
             <span
               role="status"

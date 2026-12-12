@@ -177,7 +177,7 @@ export interface DedicatedRoutesHealth {
 }
 
 export interface PublicStatusResponse {
-  version: "5.7.0" | string;
+  version: "5.9.0" | string;
   system: {
     status: PublicSystemStatus;
     region: string;

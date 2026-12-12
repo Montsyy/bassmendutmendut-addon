@@ -28,7 +28,7 @@ export function formatShortVersion(version: string | null | undefined): string {
   if (parts.length >= 2 && parts[0] && parts[1]) {
     return `v${parts[0]}.${parts[1]}`;
   }
-  return raw ? `v${raw}` : "v5.7";
+  return raw ? `v${raw}` : "v5.9";
 }
 
 export function getAccountStatusMeta(status: AccountProbeStatus): StatusMeta {

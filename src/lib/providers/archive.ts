@@ -2,7 +2,7 @@ const ARCHIVE_BASE = "https://archive.org";
 const ARCHIVE_TIMEOUT_MS = 2_500;
 const ARCHIVE_HEALTH_TIMEOUT_MS = 3_000;
 const ARCHIVE_USER_AGENT =
-  "bassnyamendutmendut/5.7.0 (Zero-Proxy BitChord Audio Addon; https://archive.org)";
+  "bassnyamendutmendut/5.9.0 (Zero-Proxy BitChord Audio Addon; https://archive.org)";
 
 export const ARCHIVE_FORMAT_PRIORITY = [
   "24bit Flac",

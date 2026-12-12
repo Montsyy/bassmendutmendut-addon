@@ -13,6 +13,7 @@ import {
   IconAlertCircle,
   IconClose,
   IconDisc,
+  IconMusic,
   IconPause,
   IconPlay,
   IconQueueList,
@@ -24,7 +25,15 @@ import {
   IconVolumeLow,
   IconVolumeMute,
 } from "./icons";
-import type { AddonStream, CatalogSource, NormalizedTrack } from "./types";
+import type {
+  AddonStream,
+  CatalogSource,
+  NormalizedTrack,
+} from "./types";
+import type {
+  LyricsProviderOption,
+  LyricsResult,
+} from "@/lib/lyrics";
 
 export interface ActivePlayback {
   track: NormalizedTrack;
@@ -173,11 +182,75 @@ export function AudioPlayerBar() {
     currentTime: number;
     duration: number;
   }>({ uid: null, currentTime: 0, duration: 0 });
+  const [isLyricsOpen, setIsLyricsOpen] = useState(false);
+  const [lyricsProvider, setLyricsProvider] =
+    useState<LyricsProviderOption>("auto");
+  const [lyricsData, setLyricsData] = useState<LyricsResult | null>(null);
+  const [lyricsLoading, setLyricsLoading] = useState(false);
+  const [lyricsError, setLyricsError] = useState<string | null>(null);
+  const activeLyricRef = useRef<HTMLButtonElement | null>(null);
 
   const streamUrl = currentItem?.stream?.streamUrl ?? null;
   const streamManifest = currentItem?.stream?.manifest ?? "none";
   const activeUid = currentItem?.uid ?? null;
   const trackDuration = currentItem?.track.duration ?? 0;
+
+  // Fetch singable lyrics when the lyrics drawer is open
+  useEffect(() => {
+    if (!isLyricsOpen || !currentItem) return;
+
+    const controller = new AbortController();
+    const { title, artist, album, duration: dur } = currentItem.track;
+
+    const loadLyrics = async () => {
+      setLyricsLoading(true);
+      setLyricsError(null);
+      try {
+        const url = new URL("/api/public/lyrics", window.location.origin);
+        url.searchParams.set("title", title);
+        url.searchParams.set("artist", artist);
+        if (album) url.searchParams.set("album", album);
+        if (dur && Number.isFinite(dur) && dur > 0) {
+          url.searchParams.set("duration", String(Math.round(dur)));
+        }
+        url.searchParams.set("provider", lyricsProvider);
+
+        const res = await fetch(url.toString(), {
+          cache: "default",
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          const errBody = (await res.json().catch(() => null)) as {
+            message?: string;
+          } | null;
+          throw new Error(
+            errBody?.message || "Lirik tidak ditemukan untuk lagu ini."
+          );
+        }
+        const data = (await res.json()) as LyricsResult;
+        if (!controller.signal.aborted) {
+          setLyricsData(data);
+        }
+      } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") return;
+        setLyricsData(null);
+        setLyricsError(
+          err instanceof Error
+            ? err.message
+            : "Gagal memuat lirik dari penyedia."
+        );
+      } finally {
+        if (!controller.signal.aborted) {
+          setLyricsLoading(false);
+        }
+      }
+    };
+
+    void loadLyrics();
+    return () => {
+      controller.abort();
+    };
+  }, [isLyricsOpen, currentItem, lyricsProvider]);
 
   const currentTime = timeState.uid === activeUid ? timeState.currentTime : 0;
   const duration =
@@ -383,9 +456,10 @@ export function AudioPlayerBar() {
         return;
       }
 
-      if (e.key === "Escape" && isQueueOpen) {
+      if (e.key === "Escape" && (isQueueOpen || isLyricsOpen)) {
         e.preventDefault();
         setIsQueueOpen(false);
+        setIsLyricsOpen(false);
         return;
       }
 
@@ -449,6 +523,7 @@ export function AudioPlayerBar() {
   }, [
     currentItem,
     isQueueOpen,
+    isLyricsOpen,
     setIsQueueOpen,
     togglePlay,
     previousTrack,
@@ -569,6 +644,27 @@ export function AudioPlayerBar() {
     };
   }, [activeUid, previousTrack, nextTrack, seekBy, seekTo]);
 
+  let activeLyricIndex = -1;
+  if (lyricsData?.synced && lyricsData.lines.length > 0) {
+    const posMs = currentTime * 1000 + 250;
+    for (let i = 0; i < lyricsData.lines.length; i++) {
+      if (lyricsData.lines[i].timeMs <= posMs) {
+        activeLyricIndex = i;
+      } else {
+        break;
+      }
+    }
+  }
+
+  useEffect(() => {
+    if (isLyricsOpen && activeLyricIndex >= 0 && activeLyricRef.current) {
+      activeLyricRef.current.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+    }
+  }, [isLyricsOpen, activeLyricIndex]);
+
   if (queue.length === 0 || !currentItem) {
     return null;
   }
@@ -587,6 +683,113 @@ export function AudioPlayerBar() {
       aria-label="Pemutar audio global"
       className="fixed inset-x-0 bottom-0 z-40 border-t border-outline-variant bg-surface-container-lowest/95 shadow-lg backdrop-blur"
     >
+      {/* Singable Lyrics Drawer */}
+      {isLyricsOpen && (
+        <div
+          id="player-lyrics-drawer"
+          role="region"
+          aria-label="Lirik lagu tersinkronisasi"
+          className="absolute inset-x-0 bottom-full border-t border-outline-variant bg-surface-container-lowest/95 shadow-lg backdrop-blur"
+        >
+          <div className="mx-auto max-w-[1200px] px-4 py-3 sm:px-6">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-outline-variant pb-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <IconMusic className="h-4 w-4 text-primary shrink-0" />
+                <h2 className="font-headline text-title-md text-on-surface">
+                  Lirik Lagu
+                </h2>
+                {lyricsData?.attribution && (
+                  <span className="rounded-sm bg-surface-container-high px-2 py-0.5 font-mono text-mono-sm text-on-surface-variant">
+                    {lyricsData.attribution}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { id: "auto", label: "Auto" },
+                    { id: "lrclib", label: "LRCLIB" },
+                    { id: "unison", label: "Unison" },
+                    { id: "lrcred", label: "LRC.red" },
+                  ] as const
+                ).map((prov) => (
+                  <button
+                    key={prov.id}
+                    type="button"
+                    aria-pressed={lyricsProvider === prov.id}
+                    onClick={() => setLyricsProvider(prov.id)}
+                    className={`min-h-[36px] rounded-md border px-2.5 py-1 font-label text-label-sm transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                      lyricsProvider === prov.id
+                        ? "border-primary bg-secondary-container text-on-secondary-container"
+                        : "border-outline-variant bg-surface-container text-on-surface-variant hover:bg-surface-container-high"
+                    }`}
+                  >
+                    {prov.label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setIsLyricsOpen(false)}
+                  aria-label="Tutup lirik"
+                  className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md border border-outline-variant bg-surface-container text-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  <IconClose className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="max-h-64 overflow-y-auto px-1 py-2">
+              {lyricsLoading && (
+                <div className="flex items-center gap-2 py-6 text-body-sm text-on-surface-variant">
+                  <IconSpinner className="h-4 w-4 animate-spin text-primary shrink-0" />
+                  <span>Mengambil lirik tersinkronisasi...</span>
+                </div>
+              )}
+
+              {!lyricsLoading && lyricsError && (
+                <div className="py-6 text-body-sm text-on-surface-variant">
+                  {lyricsError} Coba pilih penyedia lirik lain di kanan atas.
+                </div>
+              )}
+
+              {!lyricsLoading && !lyricsError && lyricsData?.synced && (
+                <div className="flex flex-col gap-1">
+                  {lyricsData.lines.map((line, idx) => {
+                    const isActive = idx === activeLyricIndex;
+                    return (
+                      <button
+                        key={`${line.timeMs}-${idx}`}
+                        ref={isActive ? activeLyricRef : undefined}
+                        type="button"
+                        onClick={() => seekTo(line.timeMs / 1000)}
+                        className={`w-full rounded-md px-3 py-1.5 text-left transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                          isActive
+                            ? "bg-secondary-container font-title text-title-md text-on-secondary-container"
+                            : "font-body text-body-md text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
+                        }`}
+                      >
+                        {line.text || "..."}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {!lyricsLoading &&
+                !lyricsError &&
+                lyricsData &&
+                !lyricsData.synced &&
+                lyricsData.plainLyrics && (
+                  <pre className="whitespace-pre-wrap font-body text-body-md leading-relaxed text-on-surface-variant">
+                    {lyricsData.plainLyrics}
+                  </pre>
+                )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Queue Popover Drawer */}
       {isQueueOpen && (
         <div
@@ -969,7 +1172,30 @@ export function AudioPlayerBar() {
             <div className="hidden lg:flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setIsQueueOpen(!isQueueOpen)}
+                onClick={() => {
+                  const next = !isLyricsOpen;
+                  setIsLyricsOpen(next);
+                  if (next) setIsQueueOpen(false);
+                }}
+                aria-expanded={isLyricsOpen}
+                aria-controls="player-lyrics-drawer"
+                className={`inline-flex min-h-[44px] items-center gap-2 rounded-md border px-3 py-2 font-label text-label-lg transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                  isLyricsOpen
+                    ? "border-primary bg-secondary-container text-on-secondary-container"
+                    : "border-outline-variant bg-surface-container text-on-surface hover:bg-surface-container-high"
+                }`}
+              >
+                <IconMusic className="h-4 w-4 shrink-0" />
+                <span>Lirik</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !isQueueOpen;
+                  setIsQueueOpen(next);
+                  if (next) setIsLyricsOpen(false);
+                }}
                 aria-expanded={isQueueOpen}
                 aria-controls="player-queue-drawer"
                 className={`inline-flex min-h-[44px] items-center gap-2 rounded-md border px-3 py-2 font-label text-label-lg transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
