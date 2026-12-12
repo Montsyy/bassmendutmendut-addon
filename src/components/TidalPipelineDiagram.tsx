@@ -163,8 +163,8 @@ export function TidalPipelineDiagram({
       </div>
 
       {/* Desktop Multi-Stage SVG Cubic Bezier Signal Matrix */}
-      <div className="p-4 rounded-xl bg-surface-container border border-border-strong flex flex-col gap-3">
-        <div className="hidden md:grid grid-cols-[110px_32px_116px_44px_1fr] items-center">
+      <div className="p-4 rounded-xl bg-surface-container border border-border-strong flex flex-col gap-3 overflow-hidden">
+        <div className="hidden md:grid grid-cols-[90px_24px_98px_32px_minmax(0,1fr)] items-center">
           {/* Stage 1: Ingress */}
           <button
             type="button"
@@ -304,21 +304,21 @@ export function TidalPipelineDiagram({
           </div>
 
           {/* Stage 3: 3 Parallel Lanes + Direct CDN Targets */}
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-2 min-w-0">
             {/* Lane 1: Tidal Pool + Direct CDN */}
             <div
-              className={`p-3 rounded-md bg-surface-container-low border flex flex-col gap-2 transition-colors duration-state-change ${
+              className={`p-3 rounded-md bg-surface-container-low border flex flex-col gap-2 min-w-0 transition-colors duration-state-change ${
                 pipelineMode === "tidal"
                   ? "border-primary/60"
                   : "border-outline-variant"
               }`}
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-[11px] font-medium uppercase text-primary whitespace-nowrap">
+              <div className="flex items-center justify-between gap-2 min-w-0">
+                <span className="font-mono text-[11px] font-medium uppercase text-primary truncate">
                   Lane 1 · Tidal Pool ({healthyAccounts}/{totalAccounts})
                 </span>
-                <span className="font-mono text-[11px] text-tertiary whitespace-nowrap">
-                  24-bit FLAC → Direct CDN
+                <span className="font-mono text-[11px] text-tertiary shrink-0">
+                  24-bit FLAC → CDN
                 </span>
               </div>
 

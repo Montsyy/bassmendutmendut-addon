@@ -351,7 +351,7 @@ export function PublicMusicExplorer() {
               return (
                 <li
                   key={trackKey}
-                  className={`flex flex-col gap-3 rounded-md border p-3 sm:flex-row sm:items-center sm:justify-between ${
+                  className={`flex items-center justify-between gap-3 rounded-md border p-3 ${
                     isCurrent
                       ? "border-primary bg-surface-container"
                       : "border-outline-variant bg-surface-container-lowest"
@@ -363,12 +363,12 @@ export function PublicMusicExplorer() {
                       alt={`Sampul ${track.album || track.title}`}
                     />
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 min-w-0">
                         <h3 className="truncate font-title text-title-md text-on-surface">
                           {track.title}
                         </h3>
                         {isCurrent && (
-                          <span className="rounded-sm bg-primary px-1.5 py-0.5 font-label text-label-sm text-on-primary">
+                          <span className="shrink-0 rounded-sm bg-primary px-1.5 py-0.5 font-label text-label-sm text-on-primary">
                             {isPlaying ? "Diputar" : "Aktif"}
                           </span>
                         )}
@@ -391,51 +391,48 @@ export function PublicMusicExplorer() {
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
                       onClick={() => playNow(track)}
                       disabled={isResolvingThis}
-                      className="inline-flex min-h-[44px] flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-md bg-primary px-3.5 py-2 font-label text-label-lg text-on-primary transition-colors duration-state-change ease-state-change hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60"
+                      aria-label={`Putar sekarang: ${track.title}`}
+                      title="Putar Sekarang"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-md bg-primary text-on-primary transition-colors duration-state-change ease-state-change hover:bg-accent-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60"
                     >
                       {isResolvingThis ? (
                         <IconSpinner className="h-4 w-4 animate-spin shrink-0" />
                       ) : (
                         <IconPlay className="h-4 w-4 shrink-0" />
                       )}
-                      <span>
-                        {isResolvingThis ? "Memuat..." : "Putar Sekarang"}
-                      </span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => handlePlayNextClick(track)}
-                      className="inline-flex min-h-[44px] flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-md border border-outline-variant bg-surface-container px-3 py-2 font-label text-label-lg text-on-surface transition-colors duration-state-change ease-state-change hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      aria-label={`Putar berikutnya: ${track.title}`}
+                      title={nextConfirmed ? "Ditambahkan ke berikutnya" : "Putar Berikutnya"}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-outline-variant bg-surface-container text-on-surface transition-colors duration-state-change ease-state-change hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                     >
                       {nextConfirmed ? (
                         <IconCheck className="h-4 w-4 text-success shrink-0" />
                       ) : (
                         <IconPlayNext className="h-4 w-4 text-primary shrink-0" />
                       )}
-                      <span>
-                        {nextConfirmed ? "Berikutnya" : "Putar Berikutnya"}
-                      </span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => handleAddToQueueClick(track)}
-                      className="inline-flex min-h-[44px] flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-md border border-outline-variant bg-surface-container px-3 py-2 font-label text-label-lg text-on-surface transition-colors duration-state-change ease-state-change hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      aria-label={`Tambah ke antrean: ${track.title}`}
+                      title={queueConfirmed ? "Masuk antrean" : "Tambah ke Antrean"}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-outline-variant bg-surface-container text-on-surface transition-colors duration-state-change ease-state-change hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                     >
                       {queueConfirmed ? (
                         <IconCheck className="h-4 w-4 text-success shrink-0" />
                       ) : (
                         <IconPlus className="h-4 w-4 text-primary shrink-0" />
                       )}
-                      <span>
-                        {queueConfirmed ? "Masuk Antrean" : "+ Antrean"}
-                      </span>
                     </button>
                   </div>
                 </li>
