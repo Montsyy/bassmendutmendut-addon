@@ -431,7 +431,9 @@ export async function POST(req: Request) {
       return jsonResponse(
         {
           status: "authorized",
-          account: sanitizeAccountForPreview(account),
+          // Staging mode (autoSave off) returns real credentials only to the authenticated admin
+          // so the browser can hold several accounts in memory before one batch redeploy.
+          account: autoSave ? sanitizeAccountForPreview(account) : account,
           accountSummary,
           ...(autoSave
             ? {

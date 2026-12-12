@@ -240,7 +240,7 @@ export function AdminPanel() {
   // Tidal Auto-Flow state
   const [cardOpen, setCardOpen] = useState<boolean>(true);
   const [addMode, setAddMode] = useState<"auto" | "manual">("auto");
-  const [autoSaveEnabled, setAutoSaveEnabled] = useState<boolean>(true);
+  const [autoSaveEnabled, setAutoSaveEnabled] = useState<boolean>(false);
 
   // Flow execution state
   const [flowState, setFlowState] = useState<
@@ -274,6 +274,7 @@ export function AdminPanel() {
       countryCode: string;
     };
     savedToVercel: boolean;
+    staged: boolean;
     redeployTriggered: boolean;
     totalAccounts?: number;
     saveError?: string;
@@ -776,6 +777,7 @@ export function AdminPanel() {
               countryCode: data.account?.countryCode ?? "US",
             },
             savedToVercel: data.savedToVercel === true,
+            staged: !autoSave,
             redeployTriggered: data.redeployTriggered === true,
             totalAccounts: data.totalAccounts,
             saveError: data.saveError,
@@ -1632,9 +1634,10 @@ export function AdminPanel() {
                         className="h-4 w-4 shrink-0 rounded-sm bg-surface-container-lowest border-outline text-primary focus:ring-primary"
                       />
                       <span className="font-body text-body-sm text-on-surface select-none">
-                        Auto-Simpan ke Vercel &amp; Pemicu Redeploy Otomatis{" "}
+                        Langsung simpan &amp; redeploy setiap login{" "}
                         <span className="text-outline">
-                          (Perbarui TIDAL_ACCOUNTS saat login selesai)
+                          (Nonaktifkan untuk menampung beberapa akun dulu, lalu
+                          redeploy sekaligus)
                         </span>
                       </span>
                     </label>
@@ -1828,7 +1831,22 @@ export function AdminPanel() {
                           </div>
                         </div>
 
-                        {flowSuccessData.savedToVercel ? (
+                        {flowSuccessData.staged ? (
+                          <div className="flex flex-col gap-1 rounded-md border border-current/25 p-3">
+                            <div className="flex items-center gap-2">
+                              <IconCheck className="h-4 w-4 shrink-0" />
+                              <span className="font-medium">
+                                Disimpan sementara ({sessionAccounts.length} akun
+                                siap)
+                              </span>
+                            </div>
+                            <p className="text-body-sm opacity-90">
+                              Login lagi untuk menambah akun berikutnya, lalu tekan
+                              Simpan &amp; Redeploy ke Vercel sekali untuk menerapkan
+                              semuanya.
+                            </p>
+                          </div>
+                        ) : flowSuccessData.savedToVercel ? (
                           <div className="rounded-md border border-current/25 p-3">
                             <div className="flex items-center gap-2">
                               <IconCheck className="h-4 w-4 shrink-0" />
