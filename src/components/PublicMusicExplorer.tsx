@@ -78,10 +78,12 @@ export function PublicMusicExplorer() {
     hasSearched,
     searchLoading,
     searchError,
+    importNotice,
     preferredQuality,
     setPreferredQuality,
     setSearchQuery,
     runPublicSearch,
+    importPlaylistUrl,
     currentItem,
     isPlaying,
     isResolvingStream,
@@ -117,9 +119,15 @@ export function PublicMusicExplorer() {
     }, 1500);
   };
 
+  const isUrlInput = /^https?:\/\//i.test(searchQuery.trim());
+
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    void runPublicSearch();
+    if (isUrlInput) {
+      void importPlaylistUrl(searchQuery);
+    } else {
+      void runPublicSearch();
+    }
   };
 
   const handlePlayNextClick = (track: PublicTrack) => {
@@ -146,9 +154,9 @@ export function PublicMusicExplorer() {
             Pencarian Tidal &amp; Pemutar Web
           </h2>
           <p className="max-w-prose font-body text-body-md text-on-surface-variant">
-            Cari lagu dari katalog Tidal dan pilih kualitas pemutaran hingga
-            Hi-Res Lossless (24-bit FLAC) tanpa login Admin. Pemutar tetap aktif
-            saat berpindah halaman.
+            Cari lagu dari katalog Tidal atau tempel link playlist publik
+            (Tidal, Spotify, Apple Music, YouTube, YouTube Music) untuk langsung
+            masuk ke antrean hingga Hi-Res Lossless (24-bit FLAC).
           </p>
         </div>
 
@@ -206,10 +214,10 @@ export function PublicMusicExplorer() {
             <input
               id="public-catalog-search"
               type="search"
-              maxLength={120}
+              maxLength={500}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Ketik judul lagu atau nama artis di Tidal..."
+              placeholder="Ketik judul lagu, artis, atau tempel link playlist (Spotify, Apple Music, YouTube, Tidal)..."
               className="min-h-[44px] w-full rounded-md border border-outline-variant bg-surface-container-lowest pl-10 pr-3.5 py-2 font-body text-body-md text-on-surface placeholder:text-outline focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors duration-state-change ease-state-change"
             />
           </div>
@@ -225,9 +233,28 @@ export function PublicMusicExplorer() {
           ) : (
             <IconSearch className="h-4 w-4 shrink-0" />
           )}
-          <span>{searchLoading ? "Mencari..." : "Cari Lagu"}</span>
+          <span>
+            {searchLoading
+              ? isUrlInput
+                ? "Mengimpor..."
+                : "Mencari..."
+              : isUrlInput
+                ? "Import Playlist"
+                : "Cari Lagu"}
+          </span>
         </button>
       </form>
+
+      {/* Import Success Notice */}
+      {importNotice && !searchError && (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-md border border-success bg-success-container px-4 py-3 text-body-sm text-on-success-container"
+        >
+          <IconCheck className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{importNotice}</span>
+        </div>
+      )}
 
       {/* Error State */}
       {searchError && (

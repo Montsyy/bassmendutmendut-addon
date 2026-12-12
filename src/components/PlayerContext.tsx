@@ -58,6 +58,7 @@ export interface PlayerContextValue {
   hasSearched: boolean;
   searchLoading: boolean;
   searchError: string | null;
+  importNotice: string | null;
   preferredQuality: PublicQualityOption;
   setPreferredQuality: (quality: PublicQualityOption) => void;
   setSearchSource: (source: CatalogSource) => void;
@@ -66,6 +67,7 @@ export interface PlayerContextValue {
     overrideQuery?: string,
     overrideSource?: CatalogSource
   ) => Promise<void>;
+  importPlaylistUrl: (rawUrl: string) => Promise<void>;
 
   // Playback & Queue State
   queue: QueueItem[];
@@ -118,6 +120,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [hasSearched, setHasSearched] = useState<boolean>(false);
   const [searchLoading, setSearchLoading] = useState<boolean>(false);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [importNotice, setImportNotice] = useState<string | null>(null);
   const [preferredQuality, setPreferredQualityState] =
     useState<PublicQualityOption>("max");
   const searchAbortRef = useRef<AbortController | null>(null);
@@ -236,6 +239,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
       setSearchLoading(true);
       setSearchError(null);
+      setImportNotice(null);
 
       try {
         const url = `/api/public/search?q=${encodeURIComponent(targetQuery)}&source=${targetSource}&limit=16`;
@@ -279,7 +283,82 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     [searchQuery]
   );
 
-  // On-demand stream resolution whenever the active queue item lacks a valid stream
+  const importPlaylistUrl = useCallback(async (rawUrl: string) => {
+    const trimmed = rawUrl.trim();
+    if (!trimmed) {
+      setSearchError("Tempel tautan playlist atau album terlebih dahulu.");
+      return;
+    }
+
+    searchAbortRef.current?.abort();
+    const controller = new AbortController();
+    searchAbortRef.current = controller;
+
+    setSearchLoading(true);
+    setSearchError(null);
+    setImportNotice(null);
+
+    try {
+      const res = await fetch("/api/public/import-playlist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: trimmed }),
+        cache: "no-store",
+        signal: controller.signal,
+      });
+
+      const payload = (await res.json().catch(() => ({}))) as {
+        playlistTitle?: string;
+        tracks?: PublicTrack[];
+        totalExtracted?: number;
+        matchedCount?: number;
+      } & ApiErrorPayload;
+
+      if (!res.ok) {
+        throw new Error(
+          payload.message ||
+            payload.error ||
+            `Gagal mengimpor playlist (HTTP ${res.status}).`
+        );
+      }
+
+      const tracks = Array.isArray(payload.tracks) ? payload.tracks : [];
+      setSearchResults(tracks);
+      setResultsSource("tidal");
+      setHasSearched(true);
+
+      if (tracks.length > 0) {
+        setQueueState((prev) => {
+          const newItems = tracks.map(createQueueItem);
+          if (prev.queue.length === 0) {
+            return { queue: newItems, currentIndex: 0 };
+          }
+          return {
+            queue: [...prev.queue, ...newItems],
+            currentIndex: prev.currentIndex,
+          };
+        });
+
+        const titleLabel = payload.playlistTitle || "Playlist";
+        setImportNotice(
+          `Berhasil mengimpor ${payload.matchedCount ?? tracks.length} dari ${payload.totalExtracted ?? tracks.length} lagu (${titleLabel}) ke antrean.`
+        );
+      }
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") {
+        return;
+      }
+      setSearchError(
+        err instanceof Error
+          ? err.message
+          : "Gagal mengimpor playlist. Pastikan tautan bersifat publik."
+      );
+    } finally {
+      if (searchAbortRef.current === controller) {
+        setSearchLoading(false);
+      }
+    }
+  }, []);
   const currentUid = currentItem?.uid ?? null;
   const currentSource = currentItem?.track.source ?? null;
   const currentTrackId = currentItem?.track.id ?? null;
@@ -668,11 +747,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       hasSearched,
       searchLoading,
       searchError,
+      importNotice,
       preferredQuality,
       setPreferredQuality,
       setSearchSource,
       setSearchQuery,
       runPublicSearch,
+      importPlaylistUrl,
       queue: queueState.queue,
       currentIndex: queueState.currentIndex,
       currentItem,
@@ -712,10 +793,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       hasSearched,
       searchLoading,
       searchError,
+      importNotice,
       preferredQuality,
       setPreferredQuality,
       setSearchSource,
       runPublicSearch,
+      importPlaylistUrl,
       queueState.queue,
       queueState.currentIndex,
       currentItem,
