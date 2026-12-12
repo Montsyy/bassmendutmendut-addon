@@ -1,26 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { AccountPoolHealth } from "./AccountPoolHealth";
-import { formatLatency, getRouteStatusMeta } from "./health-utils";
-import {
-  IconAlertCircle,
-  IconBolt,
-  IconDns,
-  IconRoute,
-  IconSpeed,
-} from "./icons";
+import { formatLatency } from "./health-utils";
+import { IconAlertCircle } from "./icons";
 import { TidalPipelineDiagram } from "./TidalPipelineDiagram";
-import type {
-  DedicatedRouteHealthStatus,
-  PublicStatusResponse,
-} from "./types";
+import type { PublicStatusResponse } from "./types";
 
 interface PublicHealthDashboardProps {
   data: PublicStatusResponse | null;
   loading: boolean;
   error: string | null;
   onRefresh: () => void;
+  explorerSlot?: ReactNode;
 }
 
 export function PublicHealthDashboard({
@@ -28,6 +20,7 @@ export function PublicHealthDashboard({
   loading,
   error,
   onRefresh,
+  explorerSlot,
 }: PublicHealthDashboardProps) {
   const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
 
@@ -36,8 +29,6 @@ export function PublicHealthDashboard({
   const rateLimitedCount = data?.summary.rateLimitedCount ?? 0;
   const expiredCount = data?.summary.expiredCount ?? 0;
   const errorCount = data?.summary.errorCount ?? 0;
-  const timeoutMs = data?.pipeline.timeoutMs ?? 4000;
-  const region = data?.system.region ?? "sin1";
 
   const accountBreakdownParts: string[] = [];
   if (rateLimitedCount > 0) accountBreakdownParts.push(`${rateLimitedCount} 429`);
@@ -45,276 +36,107 @@ export function PublicHealthDashboard({
   if (errorCount > 0) accountBreakdownParts.push(`${errorCount} error`);
 
   const healthySubtext = !data
-    ? "Memeriksa pool akun Tidal..."
+    ? "Probing Tidal pool..."
     : totalAccounts === 0
-      ? "Belum ada akun terkonfigurasi"
+      ? "Belum ada akun"
       : accountBreakdownParts.length > 0
-        ? `Bypassed: ${accountBreakdownParts.join(", ")}`
-        : "Semua slot pool beroperasi normal";
+        ? `Bypass: ${accountBreakdownParts.join(", ")}`
+        : "Semua slot aktif";
 
   const avgLatencyValue =
     data && totalAccounts > 0 && data.summary.avgLatencyMs > 0
       ? formatLatency(data.summary.avgLatencyMs)
       : "--";
 
-  const tidalRouteStatus: DedicatedRouteHealthStatus | undefined = !data
-    ? undefined
-    : data.system.status === "operational"
-      ? "healthy"
-      : data.system.status === "degraded"
-        ? "degraded"
-        : "offline";
-
-  const neteaseRoute = data?.dedicatedRoutes?.netease;
-  const archiveRoute = data?.dedicatedRoutes?.archive;
-
-  const dedicatedLaneCards = [
-    {
-      id: "tidal",
-      lane: "Lane 1 · Primary",
-      name: "Tidal Account Pool",
-      status: tidalRouteStatus,
-      latencyMs:
-        data && totalAccounts > 0 ? data.summary.avgLatencyMs : undefined,
-      budgetMs: timeoutMs,
-      modeLabel: `${healthyCount}/${totalAccounts} slot aktif`,
-      detail: healthySubtext,
-      isMonoDetail: false,
-    },
-    {
-      id: "netease",
-      lane: "Lane 2 · Dedicated",
-      name: "NetEase Non-VIP",
-      status: neteaseRoute?.status,
-      latencyMs: neteaseRoute?.latencyMs,
-      budgetMs: 3000,
-      modeLabel: neteaseRoute
-        ? neteaseRoute.mode === "custom-api"
-          ? "Custom API"
-          : "Direct Client"
-        : "Probing",
-      detail:
-        neteaseRoute?.detail ||
-        (loading
-          ? "Memeriksa jalur NetEase Non-VIP..."
-          : "Status probe NetEase tidak tersedia"),
-      isMonoDetail: true,
-    },
-    {
-      id: "archive",
-      lane: "Lane 3 · Dedicated",
-      name: "Internet Archive",
-      status: archiveRoute?.status,
-      latencyMs: archiveRoute?.latencyMs,
-      budgetMs: 3000,
-      modeLabel: "Archive.org Direct",
-      detail:
-        archiveRoute?.detail ||
-        (loading
-          ? "Memeriksa jalur Internet Archive..."
-          : "Status probe Archive tidak tersedia"),
-      isMonoDetail: true,
-    },
-  ];
+  const timeoutMs = data?.pipeline.timeoutMs ?? 4000;
 
   return (
-    <div className="flex flex-col gap-section">
+    <div className="flex flex-col gap-6">
       {error && (
         <div
           role="alert"
-          className="flex items-start gap-gutter-sm rounded-lg border border-error/40 bg-error-container px-gutter-md py-gutter-sm text-body-sm text-on-error-container"
+          className="flex items-start gap-2.5 rounded-lg border border-error bg-error-container px-4 py-3 text-[13px] text-on-error-container"
         >
           <IconAlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
-      {/* Top KPI Metrics */}
-      <section
-        aria-label="Ringkasan metrik utama"
-        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md items-stretch"
-      >
-        <article className="h-full flex flex-col justify-between overflow-hidden rounded-lg bg-surface-container-low border border-outline-variant">
-          <div className="h-1 w-full bg-gradient-to-r from-primary-container via-primary to-success" />
-          <div className="flex-1 flex flex-col justify-between gap-gutter-sm p-gutter-lg">
-            <header className="flex items-center justify-between gap-gutter-sm">
-              <h2 className="font-label text-label-sm uppercase text-outline">
-                Healthy Accounts
-              </h2>
-              <IconDns className="h-5 w-5 text-primary shrink-0" />
-            </header>
-            <div className="flex flex-col gap-gutter-xs">
-              <p className="font-headline text-headline-lg text-on-surface tabular-nums">
-                {data ? `${healthyCount} / ${totalAccounts} Aktif` : "--"}
-              </p>
-              <p className="font-body text-body-sm text-on-surface-variant">
+      {/* Asymmetric 12-Column Cockpit Layout */}
+      <div className="grid grid-cols-1 lg:grid-cols-[1.45fr_1fr] gap-6 items-start">
+        {/* LEFT PRIMARY COLUMN: Web Player Studio + Multi-Lane Direct Pipeline */}
+        <div className="flex flex-col gap-6 min-w-0">
+          {explorerSlot}
+
+          <TidalPipelineDiagram
+            data={data}
+            loading={loading}
+            selectedSlot={selectedSlot}
+            onSelectSlot={setSelectedSlot}
+          />
+        </div>
+
+        {/* RIGHT TELEMETRY RAIL: 2x2 Glanceable KPIs + Account Pool Health */}
+        <aside className="flex flex-col gap-6 min-w-0">
+          <section aria-label="Metrik Utama" className="grid grid-cols-2 gap-3">
+            <article className="p-4 rounded-xl bg-surface-container-low border border-outline-variant flex flex-col gap-1">
+              <span className="font-mono text-[11px] font-medium uppercase tracking-[0.04em] text-on-surface-variant">
+                Healthy Pool
+              </span>
+              <span className="font-headline text-[20px] leading-[28px] font-bold tracking-[-0.02em] tabular-nums text-success">
+                {healthyCount} / {totalAccounts}
+              </span>
+              <span className="font-body text-[11px] text-on-surface-variant">
                 {healthySubtext}
-              </p>
-            </div>
-          </div>
-        </article>
-
-        <article className="h-full flex flex-col justify-between overflow-hidden rounded-lg bg-surface-container-low border border-outline-variant">
-          <div className="h-1 w-full bg-gradient-to-r from-success via-primary-container to-secondary" />
-          <div className="flex-1 flex flex-col justify-between gap-gutter-sm p-gutter-lg">
-            <header className="flex items-center justify-between gap-gutter-sm">
-              <h2 className="font-label text-label-sm uppercase text-outline">
-                Avg API Latency
-              </h2>
-              <IconSpeed className="h-5 w-5 text-primary shrink-0" />
-            </header>
-            <div className="flex flex-col gap-gutter-xs">
-              <p className="font-headline text-headline-lg text-on-surface tabular-nums">
-                {avgLatencyValue}
-              </p>
-              <p className="font-body text-body-sm text-on-surface-variant">
-                Edge region {region} (batas {timeoutMs} ms)
-              </p>
-            </div>
-          </div>
-        </article>
-
-        <article className="h-full flex flex-col justify-between overflow-hidden rounded-lg bg-surface-container-low border border-outline-variant">
-          <div className="h-1 w-full bg-gradient-to-r from-secondary via-primary-container to-tertiary-container" />
-          <div className="flex-1 flex flex-col justify-between gap-gutter-sm p-gutter-lg">
-            <header className="flex items-center justify-between gap-gutter-sm">
-              <h2 className="font-label text-label-sm uppercase text-outline">
-                Routing Strategy
-              </h2>
-              <IconRoute className="h-5 w-5 text-primary shrink-0" />
-            </header>
-            <div className="flex flex-col gap-gutter-xs">
-              <p className="font-headline text-headline-md text-on-surface">
-                1 Unified Manifest
-              </p>
-              <p className="font-body text-body-sm text-on-surface-variant">
-                Tidal Round-Robin + NetEase &amp; Archive
-              </p>
-            </div>
-          </div>
-        </article>
-
-        <article className="h-full flex flex-col justify-between overflow-hidden rounded-lg bg-surface-container-low border border-outline-variant">
-          <div className="h-1 w-full bg-gradient-to-r from-tertiary-container via-primary-container to-success" />
-          <div className="flex-1 flex flex-col justify-between gap-gutter-sm p-gutter-lg">
-            <header className="flex items-center justify-between gap-gutter-sm">
-              <h2 className="font-label text-label-sm uppercase text-outline">
-                Stream Mode
-              </h2>
-              <IconBolt className="h-5 w-5 text-success shrink-0" />
-            </header>
-            <div className="flex flex-col gap-gutter-xs">
-              <p className="font-headline text-headline-lg text-on-surface">
-                Direct CDN
-              </p>
-              <p className="font-body text-body-sm text-on-surface-variant">
-                0-Byte Vercel Proxy, stateless
-              </p>
-            </div>
-          </div>
-        </article>
-      </section>
-
-      {/* Lane Status Cards */}
-      <section
-        aria-label="Status tiap jalur"
-        className="grid grid-cols-1 md:grid-cols-3 gap-gutter-md items-stretch"
-      >
-        {dedicatedLaneCards.map((card) => {
-          const badge = getRouteStatusMeta(card.status, loading);
-          const hasLatency =
-            card.latencyMs !== undefined &&
-            card.latencyMs !== null &&
-            card.latencyMs > 0;
-          const latencyPct = hasLatency
-            ? Math.min(
-                100,
-                Math.max(6, Math.round(((card.latencyMs ?? 0) / card.budgetMs) * 100))
-              )
-            : 0;
-          const barFillClass = badge.active
-            ? "bg-primary-container"
-            : badge.offline
-              ? "bg-error"
-              : "bg-warning";
-
-          return (
-            <article
-              key={card.id}
-              className="h-full flex flex-col justify-between gap-gutter-md p-gutter-lg rounded-lg bg-surface-container-low border border-outline-variant"
-            >
-              <header className="flex items-start justify-between gap-gutter-sm">
-                <div className="flex flex-col gap-gutter-xs min-w-0">
-                  <span className="font-label text-label-sm uppercase text-outline">
-                    {card.lane}
-                  </span>
-                  <h2 className="font-title text-title-md text-on-surface truncate">
-                    {card.name}
-                  </h2>
-                </div>
-                <span
-                  role="status"
-                  className={`inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full shrink-0 font-label text-label-sm ${badge.badgeClass}`}
-                >
-                  <span
-                    className={`w-2 h-2 rounded-full ${badge.dotClass}`}
-                    aria-hidden="true"
-                  />
-                  <span>{badge.label}</span>
-                </span>
-              </header>
-
-              <div className="flex flex-col gap-gutter-sm">
-                <div className="flex items-center justify-between gap-gutter-sm">
-                  <span className="font-body text-body-sm text-on-surface-variant">
-                    {card.modeLabel}
-                  </span>
-                  <span className="font-mono text-mono-md text-on-surface tabular-nums">
-                    {formatLatency(card.latencyMs)}
-                  </span>
-                </div>
-                <div
-                  className="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden"
-                  role="img"
-                  aria-label={`Latensi ${card.name}: ${formatLatency(card.latencyMs)}`}
-                >
-                  <div
-                    className={`h-full rounded-full transition-all duration-surface-enter ease-surface-enter ${barFillClass}`}
-                    style={{ width: `${latencyPct}%` }}
-                  />
-                </div>
-                <p
-                  className={`truncate text-outline ${
-                    card.isMonoDetail
-                      ? "font-mono text-mono-sm"
-                      : "font-body text-body-sm"
-                  }`}
-                  title={card.detail}
-                >
-                  {card.detail}
-                </p>
-              </div>
+              </span>
             </article>
-          );
-        })}
-      </section>
 
-      {/* Multi-Lane Direct Pipeline */}
-      <TidalPipelineDiagram
-        data={data}
-        loading={loading}
-        selectedSlot={selectedSlot}
-        onSelectSlot={setSelectedSlot}
-      />
+            <article className="p-4 rounded-xl bg-surface-container-low border border-outline-variant flex flex-col gap-1">
+              <span className="font-mono text-[11px] font-medium uppercase tracking-[0.04em] text-on-surface-variant">
+                Avg Latency
+              </span>
+              <span className="font-headline text-[20px] leading-[28px] font-bold tracking-[-0.02em] tabular-nums text-on-surface">
+                {avgLatencyValue}
+              </span>
+              <span className="font-body text-[11px] text-on-surface-variant">
+                Batas {timeoutMs} ms
+              </span>
+            </article>
 
-      {/* Account Pool Health */}
-      <AccountPoolHealth
-        data={data}
-        loading={loading}
-        selectedSlot={selectedSlot}
-        onSelectSlot={setSelectedSlot}
-        onRefresh={onRefresh}
-      />
+            <article className="p-4 rounded-xl bg-surface-container-low border border-outline-variant flex flex-col gap-1">
+              <span className="font-mono text-[11px] font-medium uppercase tracking-[0.04em] text-on-surface-variant">
+                Stream Mode
+              </span>
+              <span className="font-headline text-[15px] leading-[22px] font-semibold text-primary">
+                Direct CDN
+              </span>
+              <span className="font-body text-[11px] text-on-surface-variant">
+                0-Byte Proxy
+              </span>
+            </article>
+
+            <article className="p-4 rounded-xl bg-surface-container-low border border-outline-variant flex flex-col gap-1">
+              <span className="font-mono text-[11px] font-medium uppercase tracking-[0.04em] text-on-surface-variant">
+                Manifest
+              </span>
+              <span className="font-headline text-[15px] leading-[22px] font-semibold text-on-surface">
+                Unified
+              </span>
+              <span className="font-body text-[11px] text-on-surface-variant">
+                3 Source Lanes
+              </span>
+            </article>
+          </section>
+
+          <AccountPoolHealth
+            data={data}
+            loading={loading}
+            onRefresh={onRefresh}
+            selectedSlot={selectedSlot}
+            onSelectSlot={setSelectedSlot}
+          />
+        </aside>
+      </div>
     </div>
   );
 }

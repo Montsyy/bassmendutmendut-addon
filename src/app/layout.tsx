@@ -1,25 +1,18 @@
 import type { Metadata, Viewport } from "next";
-import { Red_Hat_Text, Instrument_Sans, Source_Code_Pro } from "next/font/google";
+import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import { PlayerProvider } from "@/components/PlayerContext";
 import "./globals.css";
 
-const redHatText = Red_Hat_Text({
-  subsets: ["latin"],
-  weight: ["500", "600", "700"],
-  display: "swap",
-  variable: "--font-display",
-});
-
-const instrumentSans = Instrument_Sans({
+const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
   display: "swap",
   variable: "--font-sans",
 });
 
-const sourceCodePro = Source_Code_Pro({
+const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
+  weight: ["400", "500", "700"],
   display: "swap",
   variable: "--font-mono",
 });
@@ -35,7 +28,7 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("theme");if(t!=="light"&&t!=="dark"){t=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";}var d=document.documentElement;d.classList.toggle("dark",t==="dark");d.setAttribute("data-theme",t);d.style.colorScheme=t;}catch(e){}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("theme");if(t!=="light"&&t!=="dark"){t="dark";}var d=document.documentElement;d.classList.toggle("dark",t==="dark");d.setAttribute("data-theme",t);d.style.colorScheme=t;}catch(e){}})();`;
 
 export default function RootLayout({
   children,
@@ -46,7 +39,7 @@ export default function RootLayout({
     <html
       lang="id"
       suppressHydrationWarning
-      className={`${redHatText.variable} ${instrumentSans.variable} ${sourceCodePro.variable}`}
+      className={`${plusJakartaSans.variable} ${jetbrainsMono.variable}`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />

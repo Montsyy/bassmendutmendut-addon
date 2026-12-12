@@ -4,7 +4,6 @@ import Link from "next/link";
 import {
   formatCheckedAt,
   formatLatency,
-  formatQualityTier,
   getAccountStatusMeta,
 } from "./health-utils";
 import { IconActivity, IconAdmin, IconRefresh } from "./icons";
@@ -13,51 +12,37 @@ import type { PublicStatusResponse } from "./types";
 interface AccountPoolHealthProps {
   data: PublicStatusResponse | null;
   loading: boolean;
+  onRefresh: () => void;
   selectedSlot: string | null;
   onSelectSlot: (slot: string | null) => void;
-  onRefresh: () => void;
 }
 
 export function AccountPoolHealth({
   data,
   loading,
+  onRefresh,
   selectedSlot,
   onSelectSlot,
-  onRefresh,
 }: AccountPoolHealthProps) {
   const accounts = data?.accounts ?? [];
-  const checkedAtLabel = formatCheckedAt(data?.system.checkedAt);
   const activeSlotIndex = data?.pipeline.activeSlotIndex ?? null;
-  const healthyCount = data?.summary.healthyCount ?? 0;
-  const totalAccounts = data?.summary.totalAccounts ?? 0;
+  const checkedAt = formatCheckedAt(data?.system.checkedAt);
 
   return (
     <section
       aria-labelledby="pool-heading"
-      className="flex flex-col gap-gutter-lg p-gutter-lg rounded-lg bg-surface-container-low border border-outline-variant"
+      className="p-5 sm:p-6 rounded-xl bg-surface-container-low border border-outline-variant flex flex-col gap-4"
     >
-      <header className="flex flex-wrap items-center justify-between gap-gutter-md">
-        <div className="flex flex-col gap-gutter-xs">
-          <div className="flex flex-wrap items-center gap-gutter-sm">
-            <h2
-              id="pool-heading"
-              className="font-headline text-headline-md text-on-surface"
-            >
-              Account Pool Health
-            </h2>
-            <span
-              role="status"
-              className="inline-flex items-center justify-center px-gutter-sm py-gutter-xs rounded-full bg-secondary-container text-on-secondary-container font-label text-label-sm tabular-nums"
-            >
-              {data ? `${healthyCount} / ${totalAccounts} Aktif` : "--"}
-            </span>
-          </div>
-          <p className="font-body text-body-sm text-on-surface-variant tabular-nums">
-            Telemetri slot tersanitasi (60s edge cache, tanpa kredensial).
-            Terakhir diperiksa:{" "}
-            <span className="font-mono text-on-surface font-medium">
-              {checkedAtLabel}
-            </span>
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <h2
+            id="pool-heading"
+            className="font-headline text-[15px] leading-[22px] font-semibold tracking-[-0.01em] text-on-surface"
+          >
+            Account Pool Health
+          </h2>
+          <p className="font-mono text-[11px] font-medium tabular-nums text-on-surface-variant mt-0.5">
+            Cache 60s · Checked {checkedAt}
           </p>
         </div>
 
@@ -65,66 +50,48 @@ export function AccountPoolHealth({
           type="button"
           onClick={onRefresh}
           disabled={loading}
-          aria-label="Refresh public pool health"
-          className="inline-flex min-h-[44px] sm:min-h-[38px] items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md bg-surface-container border border-outline-variant text-on-surface hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change disabled:cursor-not-allowed disabled:opacity-60 font-label text-label-lg"
+          aria-label="Refresh Pool"
+          className="inline-flex items-center justify-center w-8 h-8 rounded-md bg-surface-container border border-outline-variant text-on-surface hover:border-border-strong transition-colors duration-state-change disabled:cursor-not-allowed disabled:opacity-60"
         >
           <IconRefresh
-            className={`h-4 w-4 text-primary ${loading ? "animate-spin" : ""}`}
+            className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
           />
-          <span>{loading ? "Memeriksa..." : "Refresh Pool"}</span>
         </button>
-      </header>
+      </div>
 
-      {loading && !data ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md items-stretch">
-          {[1, 2].map((item) => (
+      {loading && accounts.length === 0 ? (
+        <div className="flex flex-col gap-2">
+          {[0, 1].map((idx) => (
             <div
-              key={item}
-              className="flex flex-col gap-gutter-md p-gutter-lg rounded-md bg-surface-container border border-outline-variant"
-            >
-              <div className="flex items-center justify-between gap-gutter-sm">
-                <div className="h-5 w-24 animate-pulse rounded bg-surface-container-high" />
-                <div className="h-6 w-16 animate-pulse rounded-full bg-surface-container-high" />
-              </div>
-              <div className="grid grid-cols-3 gap-gutter-md pt-gutter-sm border-t border-outline-variant">
-                <div className="h-10 animate-pulse rounded bg-surface-container-high" />
-                <div className="h-10 animate-pulse rounded bg-surface-container-high" />
-                <div className="h-10 animate-pulse rounded bg-surface-container-high" />
-              </div>
-            </div>
+              key={idx}
+              className="h-16 animate-pulse rounded-md border border-outline-variant bg-surface-container"
+            />
           ))}
         </div>
       ) : accounts.length === 0 ? (
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-gutter-md rounded-md border border-dashed border-outline-variant bg-surface-container p-gutter-lg text-center sm:text-left">
-          <div className="flex items-start gap-gutter-md">
-            <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-outline-variant bg-surface-container-low text-outline">
-              <IconActivity className="h-5 w-5" />
+        <div className="flex flex-col gap-3 rounded-md border border-dashed border-outline-variant bg-surface-container p-4">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-outline-variant bg-surface-container-low text-on-surface-variant">
+              <IconActivity className="h-4 w-4" />
             </span>
-            <div className="flex flex-col gap-gutter-xs">
-              <p className="font-title text-title-md text-on-surface">
-                Belum ada akun Tidal terkonfigurasi di pool
-              </p>
-              <p className="font-body text-body-sm text-on-surface-variant">
-                Status sistem saat ini Offline. Tambahkan satu atau lebih akun
-                Tidal di Workspace Admin untuk mengaktifkan routing round-robin.
-              </p>
-            </div>
+            <p className="font-body text-[13px] text-on-surface-variant">
+              Belum ada akun Tidal terkonfigurasi.
+            </p>
           </div>
-
           <Link
             href="/admin"
-            className="inline-flex min-h-[44px] sm:min-h-[38px] shrink-0 items-center justify-center gap-gutter-sm rounded-md bg-primary px-gutter-md py-gutter-sm font-label text-label-lg text-on-primary hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-opacity duration-state-change ease-state-change"
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-primary text-on-primary hover:bg-accent-primary-hover px-3 font-body text-[12px] font-semibold transition-colors duration-state-change"
           >
             <IconAdmin className="h-4 w-4" />
             <span>Buka Admin</span>
           </Link>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md items-stretch">
-          {accounts.map((account, idx) => {
+        <div className="flex flex-col gap-2">
+          {accounts.map((account, index) => {
             const meta = getAccountStatusMeta(account.status);
+            const isNext = activeSlotIndex === index;
             const isSelected = selectedSlot === account.slot;
-            const isPrimary = idx === activeSlotIndex;
 
             return (
               <button
@@ -132,68 +99,35 @@ export function AccountPoolHealth({
                 type="button"
                 onClick={() => onSelectSlot(isSelected ? null : account.slot)}
                 aria-pressed={isSelected}
-                className={`text-left h-full flex flex-col justify-between gap-gutter-md p-gutter-lg rounded-md border transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-                  isSelected
-                    ? "bg-surface-container-high border-primary ring-1 ring-primary/40"
-                    : "bg-surface-container border-outline-variant hover:bg-surface-container-high"
+                className={`p-3 rounded-md bg-surface-container border flex items-center justify-between gap-2 text-left transition-colors duration-state-change ${
+                  isSelected || isNext
+                    ? "border-primary/50"
+                    : "border-outline-variant hover:border-border-strong"
                 }`}
               >
-                <header className="flex w-full items-center justify-between gap-gutter-sm">
-                  <div className="flex flex-wrap items-center gap-gutter-sm">
-                    <h3 className="font-title text-title-md text-on-surface">
-                      {account.slot}
-                    </h3>
-                    <span className="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-md bg-surface-container-high text-on-surface-variant">
-                      {account.countryCode}
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="font-title text-[13px] font-semibold text-on-surface">
+                      {account.slot} {account.countryCode}
                     </span>
-                    {isPrimary && (
-                      <span className="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-md bg-secondary-container text-on-secondary-container">
-                        Active Slot
+                    {isNext && (
+                      <span className="px-2 py-0.5 rounded-full bg-primary/15 text-primary font-mono text-[10px] font-medium">
+                        Next
                       </span>
                     )}
                   </div>
-                  <span
-                    role="status"
-                    className={`inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full shrink-0 font-label text-label-sm ${meta.badgeClass}`}
-                  >
-                    <span
-                      className={`w-2 h-2 rounded-full ${meta.dotClass}`}
-                      aria-hidden="true"
-                    />
-                    <span>{meta.label}</span>
-                  </span>
-                </header>
+                  <div className="font-mono text-[11px] text-on-surface-variant truncate">
+                    {account.tier ?? account.detail} ·{" "}
+                    {formatLatency(account.latencyMs)}
+                  </div>
+                </div>
 
-                <dl className="grid grid-cols-3 gap-gutter-md pt-gutter-sm border-t border-outline-variant w-full">
-                  <div className="flex flex-col gap-gutter-xs min-w-0">
-                    <dt className="font-label text-label-sm uppercase text-outline">
-                      Quality Tier
-                    </dt>
-                    <dd className="font-body text-body-sm text-on-surface font-medium truncate">
-                      {formatQualityTier(account.tier)}
-                    </dd>
-                  </div>
-                  <div className="flex flex-col gap-gutter-xs">
-                    <dt className="font-label text-label-sm uppercase text-outline">
-                      Latency
-                    </dt>
-                    <dd className="font-mono text-mono-md text-on-surface tabular-nums">
-                      {formatLatency(account.latencyMs)}
-                    </dd>
-                  </div>
-                  <div className="flex flex-col gap-gutter-xs">
-                    <dt className="font-label text-label-sm uppercase text-outline">
-                      Checked At
-                    </dt>
-                    <dd className="font-mono text-mono-sm text-on-surface-variant tabular-nums">
-                      {checkedAtLabel}
-                    </dd>
-                  </div>
-                </dl>
-
-                <p className="font-mono text-mono-sm text-outline truncate w-full">
-                  {account.detail}
-                </p>
+                <span
+                  role="status"
+                  className={`px-2 py-0.5 rounded-full font-mono text-[11px] font-medium shrink-0 ${meta.badgeClass}`}
+                >
+                  {meta.label}
+                </span>
               </button>
             );
           })}
