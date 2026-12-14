@@ -1,7 +1,9 @@
 export type PublicRateLimitScope =
   | "public-search"
   | "public-stream"
-  | "public-dash-segment";
+  | "public-dash-segment"
+  | "sync-init"
+  | "sync";
 
 export interface PublicRateLimitOptions {
   limit?: number;
@@ -29,6 +31,8 @@ const SCOPE_DEFAULTS: Record<
   "public-search": { limit: 30, windowMs: 60_000 },
   "public-stream": { limit: 45, windowMs: 60_000 },
   "public-dash-segment": { limit: 900, windowMs: 60_000 },
+  "sync-init": { limit: 10, windowMs: 600_000 },
+  sync: { limit: 120, windowMs: 60_000 },
 };
 
 const PUBLIC_CORS_HEADERS: Record<string, string> = {

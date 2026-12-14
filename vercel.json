@@ -3,7 +3,7 @@
   "regions": ["sin1"],
   "headers": [
     {
-      "source": "/(.*)",
+      "source": "/((?!api/sync).*)",
       "headers": [
         { "key": "Access-Control-Allow-Origin", "value": "*" },
         { "key": "Access-Control-Allow-Methods", "value": "GET, HEAD, OPTIONS" },
@@ -11,6 +11,18 @@
           "key": "Access-Control-Allow-Headers",
           "value": "Content-Type, Authorization, X-BitChord-Token, X-BitChord-Proof"
         }
+      ]
+    },
+    {
+      "source": "/api/sync/:path*",
+      "headers": [
+        { "key": "Access-Control-Allow-Origin", "value": "*" },
+        { "key": "Access-Control-Allow-Methods", "value": "GET, POST, DELETE, OPTIONS" },
+        {
+          "key": "Access-Control-Allow-Headers",
+          "value": "Content-Type, Authorization, If-None-Match"
+        },
+        { "key": "Access-Control-Expose-Headers", "value": "ETag" }
       ]
     }
   ]

@@ -63,3 +63,9 @@ Saat pemutar aktif (dan kursor tidak sedang berada di kolom pencarian), tombol b
 - **`/` (Dashboard)**: Pencarian katalog musik publik, pemutar web, dan ringkasan kondisi seluruh sumber musik.
 - **`/performance` (Performa)**: Grafik kecepatan respons dan status tiap jalur sumber musik, tetap dilengkapi pencarian dan pemutar web.
 - **`/admin` (Admin)**: Area khusus pengelola untuk menyalin tautan BitChord pribadi dan mengatur daftar akun.
+
+---
+
+## Sinkronisasi Playlist & Lagu Disukai
+
+Playlist dan daftar lagu disukai dapat disinkronkan antar perangkat tanpa akun lewat endpoint `/api/sync/*` berbasis Vercel KV / Upstash Redis. Perangkat pertama membuat pairing key lewat `POST /api/sync/init`, lalu perangkat lain memakai pairing key yang sama. Spesifikasi lengkap ada di [docs/SYNC_API.md](docs/SYNC_API.md).
